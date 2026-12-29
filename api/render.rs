@@ -229,6 +229,33 @@ async fn render(headers: HeaderMap, Json(request): Json<RenderRequest>) -> impl 
     let expected = std::env::var("WORKER_SECRET").unwrap_or_default();
     let provided = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or_default();
     if expected.is_empty() || provided != format!("Bearer {expected}") { return (StatusCode::UNAUTHORIZED, Json(json!({ "error": "Unauthorized" }))).into_response(); }
+    if request.style == "32bit" {
+        let fps = if request.fps == 0 {24} else {request.fps};
+        if !matches!(fps,24|30) || request.duration > 60 || request.scenes.len()>60 {
+            return (StatusCode::BAD_REQUEST, Json(json!({"error":"Expected 24/30 fps and up to 60 seconds"}))).into_response();
+        }
+        let mut shots = Vec::new();
+        if request.scenes.is_empty() {
+            let duration = if request.duration==0 {8} else {request.duration};
+            let lines: Vec<_> = request.title.split(['.', '!', '?', '\n']).map(str::trim).filter(|x| !x.is_empty()).take(duration as usize).collect();
+            let count=lines.len().max(1) as u32;
+            for (i,line) in lines.iter().enumerate() {
+                let cue=line.to_lowercase();
+                let camera=if cue.contains("pan") {"pan"} else if cue.contains("wide") {"wide"} else if cue.contains("back") {"pull"} else {"push"};
+                shots.push(json!({"duration":duration/count+u32::from((i as u32)<duration%count),"cue":line,"camera":camera,"rain":!cue.contains("still"),"flash":!cue.contains("quiet")}));
+            }
+        } else {
+            for scene in request.scenes {
+                let camera=match scene.camera.as_str() {"wide"=>"wide","pull"=>"pull","pan"=>"pan",_=>"push"};
+                shots.push(json!({"duration":scene.duration,"cue":scene.subtitle,"camera":camera,"rain":!scene.effects.iter().any(|x|x=="still"),"flash":!scene.effects.iter().any(|x|x=="quiet")}));
+            }
+        }
+        let duration:u64=shots.iter().map(|x| x["duration"].as_u64().unwrap_or(0)).sum();
+        if duration>60 || shots.is_empty() || shots.iter().any(|x| x["duration"]==0) {
+            return (StatusCode::BAD_REQUEST,Json(json!({"error":"Use positive shot durations totaling 1–60 seconds"}))).into_response();
+        }
+        return Json(json!({"format":"pixel-plan","pack":"storm-village-v1","width":1920,"height":1080,"fps":fps,"duration":duration,"shots":shots})).into_response();
+    }
     match render_svg(request) { Ok(result) => (StatusCode::OK, Json(result)).into_response(), Err(error) => (StatusCode::BAD_REQUEST, Json(json!({ "error": error }))).into_response() }
 }
 
