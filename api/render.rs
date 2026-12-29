@@ -73,22 +73,22 @@ fn character_svg(character: &Character, width: u32, height: u32, scene_start: u3
     let action = character.action.to_lowercase();
     let mut body = String::new();
     let _ = write!(body, r##"<g transform="translate({x:.1} {y:.1}) scale({scale:.2})">
+      <ellipse cx="0" cy="98" rx="48" ry="10" fill="#020617" opacity=".28"/>
       <animateTransform attributeName="transform" type="translate" values="{x:.1} {y:.1};{x:.1} {y2:.1};{x:.1} {y:.1}" begin="{start}s" dur="{dur}s" repeatCount="indefinite"/>
-      <circle cx="0" cy="-72" r="34" fill="#ffd6b3" stroke="#172033" stroke-width="4"/>
-      <path d="M-34-75 Q0-115 34-75 Q24-104 0-104 Q-24-104-34-75" fill="{color}"/>
-      <circle cx="-12" cy="-72" r="4" fill="#172033"/><circle cx="12" cy="-72" r="4" fill="#172033"/>
-      <path d="M-10-52 Q0-44 10-52" fill="none" stroke="#172033" stroke-width="3">
-        <animate attributeName="d" values="M-10-52 Q0-44 10-52;M-10-52 Q0-60 10-52;M-10-52 Q0-44 10-52" begin="{start}s" dur="{mouth_dur}s" repeatCount="indefinite"/>
-      </path>
-      <rect x="-38" y="-36" width="76" height="86" rx="20" fill="{color}" stroke="#172033" stroke-width="4"/>
-      <path d="M-38-18 L-78 24" stroke="#ffd6b3" stroke-width="16" stroke-linecap="round">
-        <animateTransform attributeName="transform" type="rotate" values="0 -38 -18;{wave} -38 -18;0 -38 -18" begin="{start}s" dur="{arm_dur}s" repeatCount="indefinite"/>
-      </path>
-      <path d="M38-18 L78 24" stroke="#ffd6b3" stroke-width="16" stroke-linecap="round"/>
-      <path d="M-18 50 L-24 92 M18 50 L24 92" stroke="#172033" stroke-width="16" stroke-linecap="round">
-        <animateTransform attributeName="transform" type="rotate" values="0 -18 50;{leg} -18 50;0 -18 50" begin="{start}s" dur="{leg_dur}s" repeatCount="indefinite"/>
-      </path>
-    </g>"##, x=x, y=y, y2=y+3.0, scale=scale, color=color, start=scene_start, dur=total.max(scene_duration), mouth_dur=if action == "talk" { "0.35s" } else { "2s" }, arm_dur=if action == "wave" { "0.8s" } else { "3s" }, leg_dur=if action == "walk" { "0.5s" } else { "3s" }, wave=if action == "wave" { "-35" } else { "0" }, leg=if action == "walk" { "18" } else { "0" });
+      <circle cx="-35" cy="-74" r="13" fill="#ffd6b3" stroke="#172033" stroke-width="3"/><circle cx="35" cy="-74" r="13" fill="#ffd6b3" stroke="#172033" stroke-width="3"/>
+      <circle cx="0" cy="-74" r="37" fill="#ffd6b3" stroke="#172033" stroke-width="4"/>
+      <path d="M-37-78 Q-30-118 0-112 Q30-118 37-78 Q21-92 0-92 Q-21-92-37-78Z" fill="{color}" stroke="#172033" stroke-width="4"/>
+      <path d="M-22-86 Q-8-100 4-91" fill="none" stroke="#fff" stroke-width="5" opacity=".45"/>
+      <g fill="#172033"><ellipse cx="-13" cy="-73" rx="5" ry="7"><animate attributeName="ry" values="7;1;7" begin="{blink_start}s" dur="3.4s" repeatCount="indefinite"/></ellipse><ellipse cx="13" cy="-73" rx="5" ry="7"><animate attributeName="ry" values="7;1;7" begin="{blink_start}s" dur="3.4s" repeatCount="indefinite"/></ellipse></g>
+      <path d="M0-70 l-4 10 8 0" fill="#f59e8b" stroke="#172033" stroke-width="2"/>
+      <path d="M-11-50 Q0-41 11-50" fill="none" stroke="#172033" stroke-width="3"><animate attributeName="d" values="M-11-50 Q0-41 11-50;M-11-50 Q0-64 11-50;M-11-50 Q0-41 11-50" begin="{start}s" dur="{mouth_dur}s" repeatCount="indefinite"/></path>
+      <path d="M-40-32 Q0-46 40-32 L34 49 Q0 65-34 49Z" fill="{color}" stroke="#172033" stroke-width="4"/>
+      <path d="M-24-31 L0-5 24-31" fill="none" stroke="#fff" stroke-width="4" opacity=".55"/>
+      <circle cx="0" cy="15" r="6" fill="#fef3c7" stroke="#172033" stroke-width="2"/>
+      <g stroke="#ffd6b3" stroke-width="16" stroke-linecap="round"><path d="M-35-20 L-78 20"><animateTransform attributeName="transform" type="rotate" values="0 -35 -20;{wave} -35 -20;0 -35 -20" begin="{start}s" dur="{arm_dur}s" repeatCount="indefinite"/></path><path d="M35-20 L78 20"/></g>
+      <g stroke="#172033" stroke-width="17" stroke-linecap="round"><path d="M-17 48 L-27 89"><animateTransform attributeName="transform" type="rotate" values="0 -17 48;{leg} -17 48;0 -17 48" begin="{start}s" dur="{leg_dur}s" repeatCount="indefinite"/></path><path d="M17 48 L27 89"><animateTransform attributeName="transform" type="rotate" values="0 17 48;{leg_other} 17 48;0 17 48" begin="{start}s" dur="{leg_dur}s" repeatCount="indefinite"/></path></g>
+      <path d="M-43 92 Q-25 82-8 94 L-10 105 Q-32 108-48 101Z M43 92 Q25 82 8 94 L10 105 Q32 108 48 101Z" fill="#334155" stroke="#172033" stroke-width="3"/>
+    </g>"##, x=x, y=y, y2=y+3.0, scale=scale, color=color, start=scene_start, dur=total.max(scene_duration), blink_start=scene_start + 1, mouth_dur=if action == "talk" { "0.35s" } else { "2s" }, arm_dur=if action == "wave" { "0.8s" } else { "3s" }, leg_dur=if action == "walk" { "0.5s" } else { "3s" }, wave=if action == "wave" { "-35" } else { "0" }, leg=if action == "walk" { "18" } else { "0" }, leg_other=if action == "walk" { "-18" } else { "0" });
     body
 }
 
