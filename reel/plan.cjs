@@ -1,6 +1,7 @@
 const places=['commission','foundation','marble','dome','inlay','taj','forest','cave','tower','meadow','desert','snow','beach','castle','village','storm']
 const battle=['standoff','dash','clash','transform','finisher']
 const other=['walk','run','discover','landscape']
+const proceduralActions=[...battle,...other,'talk','idle']
 const locations=[
  [/taj mahal|agra/i,'taj'],[/castle|fortress|bridge|citadel/i,'castle'],[/cave|lava|volcan/i,'cave'],
  [/forest|woodland|woods|jungle/i,'forest'],[/snow|ice|winter/i,'snow'],[/ocean|beach|sea\b|shore/i,'beach'],
@@ -35,7 +36,8 @@ function plan(story,art={}){
  }
  check(Array.isArray(scenes)&&scenes.length&&scenes.length<=Math.min(18,duration/2),'Use 1 to 18 scenes, with at least 2 seconds per scene.')
  check(scenes.every(s=>s&&typeof s==='object'&&typeof s.subtitle==='string'),'Each scene needs a spoken subtitle.')
- check(story.mode==null||['battle','reel'].includes(story.mode),'Select reel or battle mode.')
+ check(story.mode==null||['battle','reel','procedural'].includes(story.mode),'Select reel, battle or procedural mode.')
+ const procedural=story.mode==='procedural'
  const combat=story.mode==='battle'||(story.mode==null&&(scenes.some(s=>battle.includes(s.action))||/demon|battle|duel|rampage|sword fight/i.test(prompt)))
  const timed=scenes.some(s=>s.duration!=null)
  const weights=scenes.map(s=>s.subtitle.trim().split(/\s+/).length)
@@ -52,17 +54,17 @@ function plan(story,art={}){
   check(Number.isInteger(len)&&len>=2,label+'use whole seconds, minimum 2. Supply every duration or omit them all.')
   cursor+=len
   check(weights[i]<=3*len,label+'shorten narration to at most '+3*len+' words, ideally '+2*len+'.')
-  const location=s.location??setting(subtitle)??previous
+  const location=s.location??setting(subtitle)??previous??(procedural?'city':null)
   const custom=typeof location==='string'&&/^art-[a-z0-9-]{1,32}$/.test(location)&&typeof art?.[location]==='string'
-  check(places.includes(location)||custom,label+'choose a supported location. Available: '+places.join(', ')+'.')
+  check(places.includes(location)||custom||(procedural&&['city','street','room','kitchen'].includes(location)),label+'choose a supported location. Available: '+places.join(', ')+'.')
   previous=location
   const camera=s.camera??['push','pan','pull'][i%3]
   check(['push','pull','pan'].includes(camera),label+'camera must be push, pan or pull.')
   const action=s.action??(places.slice(0,6).includes(location)||custom?'landscape':infer(subtitle,combat,i,scenes.length))
-  check((combat?battle:other).includes(action),label+'choose '+(combat?battle:other).join(', ')+'.')
-  return {start,duration:len,location,subtitle,camera,action}
+  check((procedural?proceduralActions:combat?battle:other).includes(action),label+'choose '+(combat?battle:other).join(', ')+'.')
+  return {start,duration:len,location,subtitle,camera,action,...(procedural?{procedural:true}:{})}
  })
  check(cursor===duration,'Scenes total '+cursor+' seconds. Match '+duration+' seconds or omit all scene timings.')
- return {duration,mode:combat?'battle':'reel',shots}
+ return {duration,mode:procedural?'procedural':combat?'battle':'reel',shots}
 }
 module.exports={plan,places,InputError}
