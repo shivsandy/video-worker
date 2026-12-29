@@ -103,7 +103,8 @@ function scene(shot,dir,stage=0){
  const hits=cues(shot),n=shot.duration*24
  const bridge=shot.location==='castle',base=Math.min((w-6)/W,(h-6)/H)
  const ground=bridge?440:shot.location==='storm'?480:551
- return function frame(f){
+ const cols=new Int32Array(W)
+ return function frame(f,output){
   const t=f/24,u=f/(n-1),ease=u*u*(3-2*u),m=motion(shot,f,stage,hits)
   const z=1+.14*(shot.camera==='pull'?1-ease:shot.camera==='pan'?.55:ease)
   const pan=shot.camera==='pan'?(ease-.5)*22:0
@@ -112,10 +113,9 @@ function scene(shot,dir,stage=0){
   const scale=base/zoom
   const left=x+(w-W*scale)/2-slide*scale
   const top=y+(h-H*base)/2+ground*(base-scale)
-  const data=Buffer.allocUnsafe(W*H*3)
+  const data=output||Buffer.allocUnsafe(W*H*3)
   const storm=shot.location==='storm'?Math.max(0,1-Math.abs(f%127-31)/4):0
   const light=1+storm*.28+m.burst*.28
-  const cols=new Int32Array(W)
   for(let col=0;col<W;col++)cols[col]=4*Math.floor(Math.min(x+w-2,Math.max(x+1,left+(col-m.shake)*scale)))
   let j=0
   for(let row=0;row<H;row++){
@@ -137,3 +137,4 @@ function scene(shot,dir,stage=0){
  }
 }
 module.exports={scene}
+

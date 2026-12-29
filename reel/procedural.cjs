@@ -35,13 +35,18 @@ function scene(shot){
  rect(b,x+flip*7-2,y-119,4,Math.sin(t*1.7)>.98?1:3,eyes)
  rect(b,x+flip*7-3,y-109,6,2+Math.round(mouth*6),0x603b39)
  }
- return f=>{
- const b=Buffer.from(bg),t=f/24,u=f/(shot.duration*24-1),moving=['walk','run','dash'].includes(shot.action)
+ const zoomed=shot.camera==='push'||shot.camera==='pull'
+ const scratch=zoomed?Buffer.allocUnsafe(bg.length):null
+ const cols=new Int32Array(W)
+ return (f,output)=>{
+ const b=scratch||output||Buffer.allocUnsafe(bg.length)
+ bg.copy(b)
+ const t=f/24,u=f/(shot.duration*24-1),moving=['walk','run','dash'].includes(shot.action)
  const offset=shot.camera==='pan'?Math.round((u-.5)*30):0
  if(shot.camera==='pan'){for(let i=0;i<5;i++)rect(b,((i*83+offset*2+360)%360),530,5,70,0x252b35)}
  if(shot.action!=='landscape'){
   const cast=shot.cast?.length?shot.cast:Array.from({length:['talk','clash','standoff','finisher','transform'].includes(shot.action)?2:1},()=>({}))
-  cast.forEach((ch,i)=>person(b,(cast.length===1?(moving?65+u*210:180):60+i*240/(cast.length-1))+offset,490,t+i*.4,i%2?-1:1,i%2,ch,(!shot.speaker?i===0:ch.id===shot.speaker)?(shot.mouth?.[f]||0):0))
+  cast.forEach((ch,i)=>person(b,(cast.length===1?(moving?65+u*210:180):60+i*240/(cast.length-1))+offset,490,t+i*.4,i%2?-1:1,i%2,ch,(!shot.speaker?i===0:ch.id===shot.speaker)?(shot.mouth?.[Math.round(f)]||0):0))
  }
  for(const effect of shot.effects??[]){
   if(effect==='lightning'&&f%97<3){for(let i=0;i<b.length;i++)b[i]=Math.min(255,b[i]+45);continue}
@@ -53,9 +58,9 @@ function scene(shot){
    if(effect==='smoke'&&y>220)rect(b,x,y,5,5,0x555562)
   }
  }
- if(shot.camera==='push'||shot.camera==='pull'){
- const z=1+.12*(shot.camera==='push'?u:1-u),out=Buffer.allocUnsafe(b.length)
- const cols=Array.from({length:W},(_,x)=>3*Math.floor(180+(x-180)/z))
+ if(zoomed){
+ const z=1+.12*(shot.camera==='push'?u:1-u),out=output||Buffer.allocUnsafe(b.length)
+ for(let x=0;x<W;x++)cols[x]=3*Math.floor(180+(x-180)/z)
  for(let y=0;y<H;y++){const row=Math.floor(440+(y-440)/z)*W*3;for(let x=0;x<W;x++){const src=row+cols[x],dst=(y*W+x)*3;out[dst]=b[src];out[dst+1]=b[src+1];out[dst+2]=b[src+2]}}
  return out
  }
@@ -63,3 +68,4 @@ function scene(shot){
  }
  }
 module.exports={scene}
+

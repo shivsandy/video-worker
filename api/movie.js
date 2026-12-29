@@ -1,22 +1,24 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os')
 const {digest,jobId,validateId,snapshot,progress,problem}=require('../reel/jobs.cjs')
-const {put,get,issueSignedToken,presignUrl}=require('@vercel/blob')
+const {put,get,del,issueSignedToken,presignUrl}=require('@vercel/blob')
 const {waitUntil}=require('@vercel/functions')
 const {render}=require('../reel/encode.cjs')
 const {plan,places,InputError}=require('../reel/plan.cjs')
 
+const {profile}=require('../reel/profiles.cjs')
+const {usage,history,remove,mediaPath,jobPath}=require('../reel/storage.cjs')
+const {randomUUID}=require('node:crypto')
 function store(){
  // On Vercel the SDK obtains OIDC from the active request context.
  const storeId=process.env.REELS_STORE_ID
  if(!storeId)throw Error('Private storage not configured')
  return {storeId,access:'private'}
 }
-const upload=(pathname,body,contentType)=>put(pathname,body,{
- ...store(),contentType,ttlDays:7,addRandomSuffix:false,allowOverwrite:false
+const upload=(pathname,body,contentType,ttlDays)=>put(pathname,body,{
+ ...store(),contentType,ttlDays,addRandomSuffix:false,allowOverwrite:false
 })
-const jobPath=id=>'jobs/'+id+'.json'
 const writeJob=(job,allowOverwrite=true)=>put(jobPath(job.job_id),JSON.stringify(job),{
- ...store(),contentType:'application/json',ttlDays:7,addRandomSuffix:false,allowOverwrite
+ ...store(),contentType:'application/json',ttlDays:job.status==='done'?30:7,addRandomSuffix:false,allowOverwrite
 })
 async function readJson(pathname){
  const record=await get(pathname,{...store(),useCache:false})
@@ -29,14 +31,12 @@ async function readJob(id){
  return record
 }
 function speechCache(job){
- return async(key,load)=>{
-  const file='speech/'+(job.root_id||job.job_id)+'/'+key+'.json'
-  if(job.root_id){
-   try{
-    const cached=await readJson(file)
-    if(cached)return cached
-   }catch{console.warn('Speech checkpoint unavailable',job.job_id)}
-  }
+ return async(key,load,legacy)=>{
+  const file='speech/v2/'+key+'.json'
+  try{
+   const cached=await readJson(file)||(job.root_id&&legacy!==undefined&&await readJson('speech/'+job.root_id+'/'+legacy+'.json'))
+   if(cached)return cached
+  }catch{console.warn('Speech checkpoint unavailable',job.job_id)}
   const part=await load()
   try{
    await put(file,JSON.stringify(part),{...store(),contentType:'application/json',
@@ -47,9 +47,9 @@ function speechCache(job){
 }
 async function signed(job){
  if(job.status!=='done')return job
- const validUntil=Date.now()+3600000
+ const validUntil=Math.min(Date.now()+3600000,job.expires_at||Infinity)
  async function link(ext){
-  const pathname='reels/'+job.job_id+'.'+ext
+  const pathname=mediaPath(job)+'.'+ext
   const grant=await issueSignedToken({...store(),pathname,operations:['get'],validUntil})
   return (await presignUrl(grant,{access:'private',operation:'get',pathname,validUntil})).presignedUrl
  }
@@ -57,7 +57,7 @@ async function signed(job){
  return {...job,video_url,download_url:video_url+'&download=1',captions_url:captions_url+'&download=1',links_expire:new Date(validUntil).toISOString()}
 }
 async function run(job,story,art){
- let dir,result
+ let dir,result,uploaded
  try{
   dir=fs.mkdtempSync(path.join(os.tmpdir(),'movie-'))
   let pixels=0
@@ -69,23 +69,32 @@ async function run(job,story,art){
    fs.writeFileSync(path.join(dir,id+'.png'),data)
   }
   let started
+  const timings={}
+  const start=Date.now()
   async function update(fields){
    Object.assign(job,fields,{updated:Date.now()})
    try{await writeJob(job)}catch{console.warn('Progress unavailable',job.job_id)}
   }
   await render(story,dir,async frames=>{
-   started??=Date.now()
+   if(!started){started=Date.now();timings.audio_ms=started-start}
    const fields=progress(job,frames,started)
    if(frames===job.total_frames)Object.assign(fields,{stage:'encoding',estimated_remaining_seconds:null})
    await update(fields)
   },job.input?speechCache(job):undefined)
+  const encoded=Date.now()
+  timings.video_ms=encoded-started
   await update({stage:'uploading',progress:95})
-  const prefix='reels/'+job.job_id
-  await upload(prefix+'.mp4',fs.createReadStream(path.join(dir,'reel.mp4')),'video/mp4')
-  await upload(prefix+'.srt',fs.readFileSync(path.join(dir,'captions.srt')),'application/x-subrip')
-  result={...job,status:'done',stage:'done',progress:100,render_ms:Date.now()-job.created,format:'mp4',width:720,height:1280,fps:24,warning:story.voiceWarning,
+  const prefix=mediaPath(job)
+  const {days}=profile(job.quality)
+  const expires_at=Date.now()+days*86400000
+  await upload(prefix+'.mp4',fs.createReadStream(path.join(dir,'reel.mp4')),'video/mp4',days)
+  uploaded=prefix+'.mp4'
+  await upload(prefix+'.srt',fs.readFileSync(path.join(dir,'captions.srt')),'application/x-subrip',days)
+  timings.upload_ms=Date.now()-encoded
+  result={...job,status:'done',stage:'done',progress:100,render_ms:Date.now()-job.created,format:'mp4',expires_at,timings,warning:story.voiceWarning,
    bytes:fs.statSync(path.join(dir,'reel.mp4')).size}
  }catch(e){
+  if(uploaded)try{await del(uploaded,store())}catch{console.warn('Partial upload expires automatically',job.job_id)}
   console.error('Render failed',job.job_id,e.code||e.name)
   result={...job,status:'failed',...problem(e),estimated_remaining_seconds:null}
   if(!job.input)result.retryable=false
@@ -115,13 +124,29 @@ async function prepare(body){
   key=['retry',parent_id]
  }else{
   story=plan(body.story,body.art)
+  const quality=body.story.quality??'standard'
+  profile(quality)
+  if(quality!=='standard')story.quality=quality
   if(body.request_id!=null&&(typeof body.request_id!=='string'||!/^[a-zA-Z0-9_-]{1,96}$/.test(body.request_id)))
    throw new InputError('Invalid request_id. Use letters, digits, hyphens or underscores.')
   key=body.request_id?['request',body.request_id]:['story',story,body.art]
  }
  const fingerprint=digest([story,body.art])
- const job={job_id:jobId(key),fingerprint,root_id,parent_id,created:Date.now(),
-  status:'rendering',stage:'audio',progress:5,frames_completed:0,total_frames:story.duration*24,
+ const quality=story.quality||'standard'
+ const {width,height,fps,kbps}=profile(quality)
+ const id=jobId(key)
+ function reuse(existing){
+  if(existing.fingerprint!==fingerprint)throw new InputError('request_id already belongs to a different storyboard.')
+  return {existing:snapshot(existing)}
+ }
+ const previous=await readJson(jobPath(id))
+ if(previous)return reuse(previous)
+ const space=await usage(store())
+ if(space.state==='paused'||space.used_bytes+(kbps+128)*125*story.duration>space.budget_bytes*.95)
+  throw new InputError('Storage budget reached. Download and delete older reels or try preview.')
+ const job={job_id:id,asset_id:randomUUID(),fingerprint,root_id,parent_id,created:Date.now(),
+  quality,width,height,fps,storage_state:space.state,
+  status:'rendering',stage:'audio',progress:5,frames_completed:0,total_frames:story.duration*fps,
   current_scene:1,total_scenes:story.shots.length,duration:story.duration,mode:story.mode,
   scenes:story.shots.map(({start,duration,location,action,camera})=>({start,duration,location,action,camera}))}
  // Never persist arbitrary user artwork or expose the private storyboard in responses.
@@ -129,8 +154,7 @@ async function prepare(body){
  try{await writeJob(job,false)}catch(e){
   const existing=await readJson(jobPath(job.job_id))
   if(!existing)throw e
-  if(existing.fingerprint!==fingerprint)throw new InputError('request_id already belongs to a different storyboard.')
-  return {existing:snapshot(existing)}
+  return reuse(existing)
  }
  return {job,story}
 }
@@ -140,9 +164,16 @@ module.exports=async(req,res)=>{
   return res.status(401).json({error:'Worker authorization failed.',error_code:'UNAUTHORIZED',retryable:false})
  try{
   const body=req.body||{}
+  if(body.operation==='usage')return res.status(200).json(await usage(store()))
+  if(body.operation==='list')return res.status(200).json(await history(store(),readJson,body.offset??0))
+  if(body.operation==='delete')return res.status(200).json(await remove(store(),body.job_id,body.created,body.confirm))
+  if(body.operation!==undefined)throw new InputError('Unknown operation.')
   if(body.job_id!==undefined)return res.status(200).json(await signed(snapshot(await readJob(body.job_id))))
   const {job,story,existing}=await prepare(body)
-  if(existing)return res.status(existing.status==='rendering'?202:existing.status==='failed'&&!body.async&&!body.retry_job_id?422:200).json(await signed(existing))
+  if(existing){
+   const failedSync=['failed','expired'].includes(existing.status)&&!body.async&&!body.retry_job_id
+   return res.status(existing.status==='rendering'?202:failedSync?422:200).json(await signed(existing))
+  }
   const task=run(job,story,body.art)
   if(body.async===true||body.retry_job_id!==undefined){
    waitUntil(task.catch(e=>console.error('Result persistence failed',job.job_id,e.name)))

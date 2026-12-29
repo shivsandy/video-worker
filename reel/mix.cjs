@@ -20,12 +20,20 @@ async function mix(plan,dir,checkpoint){
   }
  }
  const parts=await narrate(plan,checkpoint)
+ const local=[],silent=[]
  for(const [i,shot] of plan.shots.entries()){
-  if(!parts[i]){
+  let fitted
+  if(parts[i]){
+   try{fitted=fit(parts[i].audio,shot.duration,i)}
+   catch(e){if(!parts[i].offline)throw e}
+  }
+  if(!fitted){
+   silent.push(i+1)
    caption(shot.subtitle,shot.start,shot.duration)
    continue
   }
-  const {speech,tempo}=fit(parts[i].audio,shot.duration,i)
+  if(parts[i].offline)local.push(i+1)
+  const {speech,tempo}=fitted
   const len=speech.length/4,start=shot.start+.09
   for(let j=0;j<len;j++)audio[Math.round(start*rate)+j]=speech.readFloatLE(j*4)
   if(shot.procedural){
@@ -33,6 +41,8 @@ async function mix(plan,dir,checkpoint){
   }
   caption(shot.subtitle,start,len/rate,parts[i].words,tempo)
  }
+ plan.voiceWarning=[local.length?'Offline voice in scenes '+local.join(', ')+'.':'',
+  silent.length?'Captions only in scenes '+silent.join(', ')+'.':''].filter(Boolean).join(' ')||undefined
  fs.writeFileSync(dir+'/captions.srt',captions.join('\n\n')+'\n')
  let seed=34,low=0
  const {sin,PI,exp}=Math

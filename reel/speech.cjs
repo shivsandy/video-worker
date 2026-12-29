@@ -29,44 +29,73 @@ async function collect(voice,text){
  if(!chunks.length)throw Error('No audio received')
  return {mp3:Buffer.concat(chunks).toString('base64'),words}
 }
-async function decode(voice,text,checkpoint,key){
- const load=()=>collect(voice,text)
- const {mp3,words}=checkpoint?await checkpoint(key,load):await load()
+function decode({mp3,words}){
  const audio=execFileSync(ff,['-v','error','-i','pipe:0',...pcm,'pipe:1'],{
   input:Buffer.from(mp3,'base64'),maxBuffer:48000000,windowsHide:true
  })
  return {audio,words}
 }
-async function narrate(plan,checkpoint){
- const synthesize=(voice,text,key='script')=>decode(voice,text,checkpoint,key)
- const makeVoice=name=>new EdgeTTS({voice:name||process.env.REEL_VOICE||'en-US-AriaNeural',lang:'en-US',
-  outputFormat:'audio-24khz-96kbitrate-mono-mp3',rate:process.env.REEL_VOICE_RATE||'-2%',
-  pitch:process.env.REEL_VOICE_PITCH||'+0Hz',timeout:25000,saveSubtitles:true})
- const voice=makeVoice()
- const script=plan.shots.map(s=>/[.!?]$/.test(s.subtitle)?s.subtitle:s.subtitle+'.').join(' ')
+function offline(text){
+ const m=require('mespeak')
+ if(!m.isConfigLoaded())m.loadConfig(require('mespeak/src/mespeak_config.json'))
+ if(!m.getDefaultVoice())m.loadVoice(require('mespeak/voices/en/en-us.json'))
+ const wav=m.speak(text,{rawdata:'buffer',speed:175})
+ if(!wav?.length)throw Error('No offline speech')
+ const audio=execFileSync(ff,['-v','error','-i','pipe:0',...pcm,'pipe:1'],{input:wav,maxBuffer:32000000,windowsHide:true})
+ return {audio,words:[],offline:true}
+}
+async function narrate(plan,checkpoint,Voice=EdgeTTS){
+ const {digest}=require('./jobs.cjs')
  const deadline=Date.now()+85000
- try{
-  if(plan.shots.some(s=>s.voice)){
-   const parts=[]
-   for(const shot of plan.shots){if(Date.now()>deadline)throw Error('Voice timeout');parts.push(await synthesize(makeVoice(shot.voice),shot.subtitle,shot.start))}
-   return parts
+ const requests=new Map()
+ let limited=false
+ function synthesize(name,text,legacy){
+  const settings={voice:name||process.env.REEL_VOICE||'en-US-AriaNeural',lang:'en-US',
+   outputFormat:'audio-24khz-96kbitrate-mono-mp3',rate:process.env.REEL_VOICE_RATE||'-2%',
+   pitch:process.env.REEL_VOICE_PITCH||'+0Hz',timeout:25000,saveSubtitles:true}
+  const key=digest([settings,text])
+  if(!requests.has(key)){
+   const load=async()=>{
+    if(limited||Date.now()>=deadline)throw Error('Speech deferred')
+    try{return await collect(new Voice(settings),text)}
+    catch(e){
+     if(/429|rate limit/i.test(e.message))limited=true
+     if(limited||Date.now()+25000>=deadline)throw e
+     return collect(new Voice(settings),text)
+    }
+   }
+   const task=(async()=>{
+    const part=checkpoint?await checkpoint(key,load,legacy):await load()
+    return decode(part)
+   })()
+   requests.set(key,task)
   }
-  const {words,audio}=await synthesize(voice,script)
-  const parts=split(plan.shots,words,audio)
-  if(parts)return parts
-  if(plan.shots.length===1)return [{audio,words:[]}]
-  // Expanded numbers, abbreviations and compound words can break the 1:1
-  // mapping. Never guess a cut in the middle of a spoken word.
-  const separate=[]
-  for(const shot of plan.shots){
-   if(Date.now()>deadline)throw Error('Voice timeout')
-   separate.push(await synthesize(voice,shot.subtitle,shot.start))
-  }
-  return separate
- }catch(e){
-  plan.voiceWarning=String(e.message).includes('429')?'Voice service rate limited. This render uses captions only.':'Voice service unavailable. This render uses captions only.'
-  return []
+  return requests.get(key)
  }
+ const shots=plan.shots
+ const parts=Array(shots.length)
+ let cursor=0
+ async function next(){
+  while(cursor<shots.length){
+   const i=cursor++,shot=shots[i]
+   try{parts[i]=await synthesize(shot.voice,shot.subtitle,shot.start)}
+   catch{
+    try{parts[i]=offline(shot.subtitle)}catch{parts[i]=null}
+   }
+  }
+ }
+ // Preserve the single-request path for ordinary narration.
+ if(!shots.some(s=>s.voice)){
+  const script=shots.map(s=>/[.!?]$/.test(s.subtitle)?s.subtitle:s.subtitle+'.').join(' ')
+  try{
+   const {words,audio}=await synthesize(null,script,'script')
+   const splitParts=split(shots,words,audio)
+   if(splitParts)return splitParts
+   if(shots.length===1)return [{audio,words:[]}]
+  }catch{limited=true}
+ }
+ await Promise.all([next(),next()])
+ return parts
 }
 function fit(audio,seconds,index){
  const speed=audio.length/4/rate/(seconds-.22)

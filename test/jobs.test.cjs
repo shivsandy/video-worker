@@ -17,6 +17,7 @@ test('worker claims only once, separates reads and retries, resumes speech after
  const blobs=new Map(),tasks=[]
  let renders=0,voices=0
  const mock={
+  list:async()=>({blobs:[],hasMore:false}),
   put:async(k,v,opts)=>{
    assert.equal(opts.access,'private')
    if(!opts.allowOverwrite&&blobs.has(k))throw Error('Blob exists')

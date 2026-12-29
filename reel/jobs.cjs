@@ -19,6 +19,8 @@ function validateId(id){
 }
 function snapshot(record,now=Date.now()){
  const {input,fingerprint,...job}=record
+ if(job.status==='done'&&job.expires_at&&now>=job.expires_at)
+  return {...job,status:'expired',error:'Output expired. Use a new request_id to render again.',error_code:'EXPIRED',retryable:false}
  if(job.status==='rendering'&&now-job.created>310000){
   return {...job,status:'failed',error_code:'RENDER_TIMEOUT',retryable:!!input,
    error:input?'Render interrupted. Use retry_pixel_reel with this job ID.':'Render timed out. Submit a shorter story.'}
@@ -27,12 +29,13 @@ function snapshot(record,now=Date.now()){
 }
 function progress(job,frames,started,now=Date.now()){
  const total=job.total_frames
- const scene=job.scenes.findIndex(s=>frames<=(s.start+s.duration)*24)
+ const scene=job.scenes.findIndex(s=>frames<=(s.start+s.duration)*(job.fps||24))
  return {stage:'rendering',frames_completed:frames,current_scene:scene+1,
   progress:15+Math.floor(75*frames/total),
   estimated_remaining_seconds:frames?Math.ceil((now-started)*(total-frames)/frames/1000):null}
 }
 function problem(e){
+ if(e.message.startsWith('Storage budget'))return {error_code:'STORAGE_BUDGET',retryable:false,error:e.message}
  if(e instanceof InputError||/^(Shorten narration|Speech exceeds)/.test(e.message))
   return {error_code:'INVALID_INPUT',retryable:false,error:e.message}
  if(/quota|capacity|too many|payment/i.test(e.message))

@@ -2,11 +2,11 @@
 
 The gateway calls POST /api/movie with a bearer WORKER_SECRET. Set that secret on both deployments. Link a private Vercel Blob store to the worker with production OIDC and the REELS prefix (REELS_STORE_ID). The SDK gets credentials in the function context. No public upload fallback.
 
-Send {"async":true,"story":{"prompt":"A knight crosses the castle bridge.","mode":"reel","duration":15}} to submit. Send {"job_id":"..."} to read the same job. Jobs are rendering, done or failed. The asynchronous response uses waitUntil within the function's time limit. It is not a persistent queue. A stalled job reports failure after 310 seconds. Signed GET links last an hour and can be renewed using the job ID. New files have a seven-day TTL. The optional synchronous API remains for clients that supply custom art.
+Send {"async":true,"story":{"prompt":"A knight crosses the castle bridge.","mode":"reel","duration":15}} to submit. Send {"job_id":"..."} to read the same job. Jobs are rendering, done or failed. The asynchronous response uses waitUntil within the function's time limit. It is not a persistent queue. A stalled job reports failure after 310 seconds. Signed GET links last an hour and can be renewed using the job ID. New previews expire in one day and final exports in two days. The optional synchronous API remains for clients that supply custom art.
 
 The storyboard accepts 1–18 shots covering 15–60 seconds, at least two seconds each. Provide subtitle, location, action and camera. Optional durations must all sum exactly. Without durations the planner allocates time by spoken word count. Use battle for standoff, dash, clash, transform and finisher, or reel for walk, run, discover and landscape. See reel/plan.cjs for named locations. Timed actions use fixed artwork and camera cues. Custom art is an optional map of art-slug to base64 PNG.
 
-The Node function draws 360×640 frames, scales them to 720×1280 with nearest-neighbor sampling and encodes H.264/AAC at 24 fps. A remote speech service receives narration text. If the service is unavailable, affected scenes use timed captions and the result includes a warning. The Rust /api/render endpoint also supports the older plans and SVG clients.
+The Node function draws 360×640 frames, scales them to 720×1280 with nearest-neighbor sampling and encodes H.264/AAC at 24 fps. A remote speech service receives narration text. If the service is unavailable, affected scenes try local English synthesis before falling back to timed captions and the result includes a warning. The Rust /api/render endpoint also supports the older plans and SVG clients.
 
 Install with npm ci. Run node --test test/reel.test.cjs for offline checks. The live browser test is in the gateway repository.
 
@@ -17,3 +17,11 @@ The initial private job write disallows overwrites. Two submissions with the sam
 Status reads never start work. For a failed job with retryable=true, send {"retry_job_id":"..."} to create one child attempt. Repeated requests for the same parent return that child. A retry of a failed child uses its new ID. Validated plans stay private until success, non-retryable failure or expiry. Speech fragments expire after one day. Interrupted video encoding starts from frame zero. No scheduler runs while idle. Legacy jobs and custom-art submissions lack a recovery plan.
 
 Run node --test test/jobs.test.cjs for storage and concurrency tests with simulated services.
+
+## Quality, retention and storage
+
+Set story.quality to preview (360×640, 12 fps), standard (default, 720×1280, 24 fps) or cinematic (1080×1920, 30 fps). The encoder samples the original 360×640 artwork and 24 fps animation timeline and scales with nearest-neighbor filtering. Every preset includes the full duration and audio. Preview expires after one day. Final files expire after two days. Successful job metadata remains for 30 days without the original script. Supply a fresh request_id for a new render of an expired job. Older records keep their original expiry.
+
+The authenticated movie endpoint accepts operation "usage" (current object bytes in this store against an app budget of 1 GB, excluding transfer and monthly billing metrics), "list" (optional offset, ten most recently updated jobs per page), or "delete" (job_id, original numeric created timestamp and confirm=true). Deletion removes media and metadata. A private shared voice cache expires independently after one day. No background scheduler is needed. The worker estimates output size and pauses submissions above 95% of budget. This check is advisory under concurrent writes.
+
+Run node tools/benchmark.cjs with ffprobe installed to measure the three exports offline. Timings omit cloud, storage and voice service calls. Production jobs also report audio_ms, video_ms and upload_ms under timings.
