@@ -97,6 +97,7 @@ function atmosphere(p,shot,t){
  }
 }
 function scene(shot,dir,stage=0){
+ if(shot.procedural)return require('./procedural.cjs').scene(shot)
  const {img,w,h,x,y}=source(shot.location,dir)
  const battle=['standoff','transform','clash','dash','finisher'].includes(shot.action)
  const hits=cues(shot),n=shot.duration*24
