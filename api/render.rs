@@ -17,6 +17,9 @@ struct RenderRequest {
     #[serde(default)] scenes: Vec<Scene>,
     #[serde(default)] narration_url: Option<String>,
     #[serde(default = "default_style")] style: String,
+    #[serde(default)] visual_bible: Option<VisualBible>,
+    #[serde(default)] negative_prompt: String,
+    #[serde(default)] fps: u32,
 }
 
 #[derive(Debug, Deserialize, Clone)]
@@ -26,6 +29,21 @@ struct Scene {
     #[serde(default)] subtitle: String,
     #[serde(default)] characters: Vec<Character>,
     #[serde(default)] props: Vec<Prop>,
+    #[serde(default)] location: String,
+    #[serde(default = "default_camera")] camera: String,
+    #[serde(default = "default_lighting")] lighting: String,
+    #[serde(default)] mood: String,
+    #[serde(default)] effects: Vec<String>,
+    #[serde(default)] parallax: bool,
+}
+
+#[derive(Debug, Deserialize, Clone, Default)]
+struct VisualBible {
+    #[serde(default)] hero: String,
+    #[serde(default)] costume: String,
+    #[serde(default)] palette: Vec<String>,
+    #[serde(default)] enemy: String,
+    #[serde(default)] environment: String,
 }
 
 #[derive(Debug, Deserialize, Clone)]
@@ -62,10 +80,42 @@ fn default_character_name() -> String { "Character".to_owned() }
 fn default_action() -> String { "idle".to_owned() }
 fn default_prop_kind() -> String { "star".to_owned() }
 fn default_style() -> String { "retro".to_owned() }
+fn default_camera() -> String { "wide".to_owned() }
+fn default_lighting() -> String { "ambient".to_owned() }
 
 fn escape_xml(value: &str) -> String { value.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&apos;") }
 fn valid_hex(value: &str) -> bool { value.len() == 7 && value.starts_with('#') && value[1..].chars().all(|c| c.is_ascii_hexdigit()) }
 fn pct(value: f32, max: u32) -> f32 { value / 100.0 * max as f32 }
+
+fn scene_fx(scene: &Scene, width: u32, height: u32, start: u32, total: u32) -> String {
+    let effects = scene.effects.iter().map(|e| e.to_lowercase()).collect::<Vec<_>>().join(" ");
+    let lighting = scene.lighting.to_lowercase();
+    let mut out = String::new();
+    if scene.parallax {
+        let _ = write!(out, r##"<g opacity=".3"><path d="M0 {h} L0 {m} Q{q} {t} {w} {m} L{w} {h}Z" fill="#172554"><animateTransform attributeName="transform" type="translate" values="0 0;-{shift} 0;0 0" begin="{start}s" dur="{total}s" repeatCount="indefinite"/></path><path d="M0 {h} L0 {n} Q{q2} {u} {w} {n} L{w} {h}Z" fill="#1e3a8a"><animateTransform attributeName="transform" type="translate" values="0 0;{shift} 0;0 0" begin="{start}s" dur="{total}s" repeatCount="indefinite"/></path></g>"##, w=width, h=height, m=height as f32 * .55, n=height as f32 * .68, t=height as f32 * .45, u=height as f32 * .58, q=width as f32 * .35, q2=width as f32 * .7, shift=width as f32 * .04, start=start, total=total);
+    }
+    if effects.contains("rain") || effects.contains("storm") {
+        let _ = write!(out, r##"<g stroke="#93c5fd" stroke-width="3" opacity=".65"><path d="M100 0L70 70M260 20L230 90M420 0L390 70M580 25L550 95M740 0L710 70M900 20L870 90M1060 0L1030 70M1220 20L1190 90M1380 0L1350 70M1540 20L1510 90"><animateTransform attributeName="transform" type="translate" values="0 0;40 180" begin="{start}s" dur=".8s" repeatCount="indefinite"/></path></g>"##, start=start);
+    }
+    if effects.contains("fire") || effects.contains("flame") {
+        let _ = write!(out, r##"<g fill="#fb923c" opacity=".85"><circle cx="18%" cy="78%" r="12"><animate attributeName="cy" values="78%;73%;78%" dur=".5s" repeatCount="indefinite"/></circle><circle cx="23%" cy="80%" r="8"><animate attributeName="cy" values="80%;74%;80%" dur=".7s" repeatCount="indefinite"/></circle><circle cx="77%" cy="79%" r="10"><animate attributeName="cy" values="79%;72%;79%" dur=".6s" repeatCount="indefinite"/></circle></g>"##);
+    }
+    if effects.contains("lightning") {
+        out.push_str(r##"<path d="M68% 0L60% 35% 66% 35% 58% 72% 78% 28% 70% 28% 78% 0Z" fill="#fef08a"><animate attributeName="opacity" values="0;1;0" dur="2.4s" repeatCount="indefinite"/></path>"##);
+    }
+    if lighting.contains("moon") || lighting.contains("blue") {
+        let _ = write!(out, r##"<rect width="100%" height="100%" fill="#2563eb" opacity=".12"><animate attributeName="opacity" values=".08;.2;.08" dur="3s" repeatCount="indefinite"/></rect>"##);
+    } else if lighting.contains("fire") || lighting.contains("warm") {
+        out.push_str(r##"<rect width="100%" height="100%" fill="#f97316" opacity=".08"/>"##);
+    }
+    out
+}
+
+fn camera_group(scene: &Scene, start: u32, total: u32) -> String {
+    let camera = scene.camera.to_lowercase();
+    let values = if camera.contains("zoom") { "1 1;1.08 1.08;1 1" } else if camera.contains("pan") { "1 0;1 -3;1 0" } else if camera.contains("shake") { "1 0;1 3;1 -3;1 0" } else { "1 1;1 1" };
+    format!(r##"<g><animateTransform attributeName="transform" type="scale" values="{values}" begin="{start}s" dur="{total}s" repeatCount="indefinite"/>"##, values=values, start=start, total=total)
+}
 
 fn character_svg(character: &Character, width: u32, height: u32, scene_start: u32, scene_duration: u32, total: u32) -> String {
     let x = pct(character.x, width);
@@ -154,7 +204,7 @@ fn render_svg(request: RenderRequest) -> Result<RenderResponse, String> {
     let width = request.width; let height = request.height;
     if !(320..=1920).contains(&width) || !(180..=1080).contains(&height) { return Err("width/height are outside the supported range".to_owned()); }
     let mut scenes = request.scenes;
-    if scenes.is_empty() { scenes.push(Scene { duration: if request.duration == 0 { 10 } else { request.duration.min(60) }, background: if valid_hex(&request.background) { request.background.clone() } else { default_background() }, subtitle: request.title.clone(), characters: vec![Character { name: "Hero".to_owned(), x: 50.0, y: 68.0, scale: 1.0, color: if valid_hex(&request.accent) { request.accent.clone() } else { default_accent() }, action: "wave".to_owned() }], props: vec![Prop { kind: "cloud".to_owned(), x: 80.0, y: 22.0, color: "#dbeafe".to_owned() }] }); }
+    if scenes.is_empty() { scenes.push(Scene { duration: if request.duration == 0 { 10 } else { request.duration.min(60) }, background: if valid_hex(&request.background) { request.background.clone() } else { default_background() }, subtitle: request.title.clone(), characters: vec![Character { name: request.visual_bible.as_ref().map(|v| if v.hero.is_empty() { "Hero".to_owned() } else { v.hero.clone() }).unwrap_or_else(|| "Hero".to_owned()), x: 50.0, y: 68.0, scale: 1.0, color: if valid_hex(&request.accent) { request.accent.clone() } else { default_accent() }, action: "wave".to_owned() }], props: vec![Prop { kind: "cloud".to_owned(), x: 80.0, y: 22.0, color: "#dbeafe".to_owned() }], location: "opening".to_owned(), camera: "wide".to_owned(), lighting: "ambient".to_owned(), mood: "hopeful".to_owned(), effects: Vec::new(), parallax: true }); }
     let total: u32 = scenes.iter().map(|scene| scene.duration.max(1)).sum();
     if total > 60 { return Err("total scene duration cannot exceed 60 seconds".to_owned()); }
     let render_hint = if request.style.to_lowercase() == "retro" { " shape-rendering=\"crispEdges\"" } else { "" };
@@ -164,10 +214,12 @@ fn render_svg(request: RenderRequest) -> Result<RenderResponse, String> {
         let bg = if valid_hex(&scene.background) { scene.background.as_str() } else { "#101827" };
         let end = start + scene.duration.max(1);
         let _ = write!(svg, r##"<g opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.08;.9;1" begin="{start}s" dur="{dur}s" fill="freeze"/><rect width="100%" height="100%" fill="{bg}"/>"##, start=start, dur=total, bg=bg);
+        svg.push_str(&camera_group(scene, start, total));
+        svg.push_str(&scene_fx(scene, width, height, start, total));
         for prop in &scene.props { svg.push_str(&prop_svg(prop, width, height)); }
         for character in &scene.characters { if request.style.to_lowercase() == "retro" { svg.push_str(&pixel_character_svg(character, width, height, start, total)); } else { svg.push_str(&character_svg(character, width, height, start, scene.duration, total)); } }
         if !scene.subtitle.is_empty() { let _ = write!(svg, r##"<rect x="5%" y="86%" width="90%" height="9%" rx="18" fill="#000" opacity=".6"/><text x="50%" y="91.5%" text-anchor="middle" fill="white" font-family="Arial,sans-serif" font-size="{size}px">{subtitle}</text>"##, size=height/28, subtitle=escape_xml(&scene.subtitle)); }
-        svg.push_str("</g>"); start = end;
+        svg.push_str("</g></g>"); start = end;
     }
     svg.push_str("</svg>");
     Ok(RenderResponse { format: "animated-svg", duration: total, width, height, svg, audio: request.narration_url })
