@@ -9,3 +9,11 @@ The storyboard accepts 1–18 shots covering 15–60 seconds, at least two secon
 The Node function draws 360×640 frames, scales them to 720×1280 with nearest-neighbor sampling and encodes H.264/AAC at 24 fps. A remote speech service receives narration text. If the service is unavailable, affected scenes use timed captions and the result includes a warning. The Rust /api/render endpoint also supports the older plans and SVG clients.
 
 Install with npm ci. Run node --test test/reel.test.cjs for offline checks. The live browser test is in the gateway repository.
+
+## Render reliability
+
+The initial private job write disallows overwrites. Two submissions with the same request_id share a job. Without a key, identical normalized plans and art reuse the job during retention. Set a fresh request_id to intentionally render again. Treat all IDs as opaque. Progress counts frames sent to FFmpeg, sampled every four seconds and on stage transitions. ETA estimates remaining frame generation only.
+
+Status reads never start work. For a failed job with retryable=true, send {"retry_job_id":"..."} to create one child attempt. Repeated requests for the same parent return that child. A retry of a failed child uses its new ID. Validated plans stay private until success, non-retryable failure or expiry. Speech fragments expire after one day. Interrupted video encoding starts from frame zero. No scheduler runs while idle. Legacy jobs and custom-art submissions lack a recovery plan.
+
+Run node --test test/jobs.test.cjs for storage and concurrency tests with simulated services.

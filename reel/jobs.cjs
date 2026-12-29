@@ -1,0 +1,44 @@
+const {createHash}=require('node:crypto')
+const {InputError}=require('./plan.cjs')
+
+// Stable across JSON key order. Arrays retain scene order.
+function canonical(value){
+ if(Array.isArray(value))return '['+value.map(canonical).join(',')+']'
+ if(value && typeof value==='object')return '{'+Object.keys(value).sort()
+  .filter(k=>value[k]!==undefined).map(k=>JSON.stringify(k)+':'+canonical(value[k])).join(',')+'}'
+ return JSON.stringify(value)
+}
+function digest(value){return createHash('sha256').update(canonical(value)).digest('hex')}
+function jobId(key){
+ const h=digest(key)
+ return [h.slice(0,8),h.slice(8,12),'5'+h.slice(13,16),'a'+h.slice(17,20),h.slice(20,32)].join('-')
+}
+function validateId(id){
+ if(typeof id!=='string'||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id))
+  throw new InputError('Use the job_id returned by create_pixel_reel.')
+}
+function snapshot(record,now=Date.now()){
+ const {input,fingerprint,...job}=record
+ if(job.status==='rendering'&&now-job.created>310000){
+  return {...job,status:'failed',error_code:'RENDER_TIMEOUT',retryable:!!input,
+   error:input?'Render interrupted. Use retry_pixel_reel with this job ID.':'Render timed out. Submit a shorter story.'}
+ }
+ return job
+}
+function progress(job,frames,started,now=Date.now()){
+ const total=job.total_frames
+ const scene=job.scenes.findIndex(s=>frames<=(s.start+s.duration)*24)
+ return {stage:'rendering',frames_completed:frames,current_scene:scene+1,
+  progress:15+Math.floor(75*frames/total),
+  estimated_remaining_seconds:frames?Math.ceil((now-started)*(total-frames)/frames/1000):null}
+}
+function problem(e){
+ if(e instanceof InputError||/^(Shorten narration|Speech exceeds)/.test(e.message))
+  return {error_code:'INVALID_INPUT',retryable:false,error:e.message}
+ if(/quota|capacity|too many|payment/i.test(e.message))
+  return {error_code:'USAGE_LIMIT',retryable:true,error:'Usage limit reached. Check available quota before retrying.'}
+ if(/blob|store|storage/i.test(e.name+' '+e.message))
+  return {error_code:'STORAGE_ERROR',retryable:true,error:'Private storage unavailable. Check the worker storage connection.'}
+ return {error_code:'RENDER_ERROR',retryable:true,error:'Video processing failed. Retry the job or shorten the sequence.'}
+}
+module.exports={digest,jobId,validateId,snapshot,progress,problem}

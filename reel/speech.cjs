@@ -20,19 +20,25 @@ function split(shots,words,bytes){
   return result
  })
 }
-async function synthesize(voice,text){
+async function collect(voice,text){
  const chunks=[],words=[]
  for await(const chunk of voice.streamAudio(text)){
   if(Buffer.isBuffer(chunk))chunks.push(chunk)
   else words.push(chunk)
  }
  if(!chunks.length)throw Error('No audio received')
+ return {mp3:Buffer.concat(chunks).toString('base64'),words}
+}
+async function decode(voice,text,checkpoint,key){
+ const load=()=>collect(voice,text)
+ const {mp3,words}=checkpoint?await checkpoint(key,load):await load()
  const audio=execFileSync(ff,['-v','error','-i','pipe:0',...pcm,'pipe:1'],{
-  input:Buffer.concat(chunks),maxBuffer:48000000,windowsHide:true
+  input:Buffer.from(mp3,'base64'),maxBuffer:48000000,windowsHide:true
  })
  return {audio,words}
 }
-async function narrate(plan){
+async function narrate(plan,checkpoint){
+ const synthesize=(voice,text,key='script')=>decode(voice,text,checkpoint,key)
  const makeVoice=name=>new EdgeTTS({voice:name||process.env.REEL_VOICE||'en-US-AriaNeural',lang:'en-US',
   outputFormat:'audio-24khz-96kbitrate-mono-mp3',rate:process.env.REEL_VOICE_RATE||'-2%',
   pitch:process.env.REEL_VOICE_PITCH||'+0Hz',timeout:25000,saveSubtitles:true})
@@ -42,7 +48,7 @@ async function narrate(plan){
  try{
   if(plan.shots.some(s=>s.voice)){
    const parts=[]
-   for(const shot of plan.shots){if(Date.now()>deadline)throw Error('Voice timeout');parts.push(await synthesize(makeVoice(shot.voice),shot.subtitle))}
+   for(const shot of plan.shots){if(Date.now()>deadline)throw Error('Voice timeout');parts.push(await synthesize(makeVoice(shot.voice),shot.subtitle,shot.start))}
    return parts
   }
   const {words,audio}=await synthesize(voice,script)
@@ -54,7 +60,7 @@ async function narrate(plan){
   const separate=[]
   for(const shot of plan.shots){
    if(Date.now()>deadline)throw Error('Voice timeout')
-   separate.push(await synthesize(voice,shot.subtitle))
+   separate.push(await synthesize(voice,shot.subtitle,shot.start))
   }
   return separate
  }catch(e){
@@ -72,3 +78,4 @@ function fit(audio,seconds,index){
  return {speech,tempo}
 }
 module.exports={split,narrate,fit}
+

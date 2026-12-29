@@ -2,7 +2,7 @@ const fs=require('node:fs')
 const {narrate,fit}=require('./speech.cjs')
 const rate=48000
 function stamp(s){return new Date(Math.round(s*1000)).toISOString().slice(11,23).replace('.',',')}
-async function mix(plan,dir){
+async function mix(plan,dir,checkpoint){
  const audio=new Float32Array(rate*plan.duration)
  const captions=[]
  function caption(subtitle,start,length,boundaries=[],tempo=1){
@@ -19,7 +19,7 @@ async function mix(plan,dir){
    j=end
   }
  }
- const parts=await narrate(plan)
+ const parts=await narrate(plan,checkpoint)
  for(const [i,shot] of plan.shots.entries()){
   if(!parts[i]){
    caption(shot.subtitle,shot.start,shot.duration)
@@ -65,5 +65,6 @@ async function mix(plan,dir){
  fs.writeFileSync(dir+'/mix.raw',Buffer.from(audio.buffer,0,audio.byteLength-4096))
 }
 module.exports=mix
+
 
 
