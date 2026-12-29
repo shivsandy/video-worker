@@ -232,9 +232,9 @@ async fn render(headers: HeaderMap, Json(request): Json<RenderRequest>) -> impl 
     if request.style == "reel" {
         let seconds = request.duration;
         let n = request.scenes.len();
-        if !(15..=90).contains(&seconds) || n==0 || n>18 || n*2>seconds as usize ||
+        if seconds!=60 || n==0 || n>18 || n*2>seconds as usize ||
             request.scenes.iter().any(|s| s.subtitle.trim().is_empty() || s.subtitle.len()>600 || s.location.len()>48) {
-            return (StatusCode::BAD_REQUEST,Json(json!({"error":"Use 15–90 seconds and 1–18 narrated scenes with at least two seconds each."}))).into_response();
+            return (StatusCode::BAD_REQUEST,Json(json!({"error":"Use 60 seconds and 1–18 narrated scenes with at least two seconds each."}))).into_response();
         }
         let weight = |s:&Scene| s.subtitle.split_whitespace().count() as u32;
         let total:u32=request.scenes.iter().map(weight).sum();
@@ -247,7 +247,7 @@ async fn render(headers: HeaderMap, Json(request): Json<RenderRequest>) -> impl 
             let end=2*(i+1) as u32+extra*cursor/total;
             shots.push(json!({"start":start,"duration":end-start,"location":s.location,"subtitle":s.subtitle,"camera":s.camera}));
         }
-        return Json(json!({"format":"reel-v1","width":1080,"height":1920,"fps":24,"duration":seconds,"shots":shots})).into_response();
+        return Json(json!({"format":"reel-v1","width":720,"height":1280,"fps":24,"duration":seconds,"shots":shots})).into_response();
     }
     if request.style == "32bit" {
         let fps = if request.fps == 0 {24} else {request.fps};

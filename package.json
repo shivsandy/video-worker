@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "dependencies": {
+    "@ffmpeg-installer/ffmpeg": "1.1.0",
+    "dejavu-fonts-ttf": "2.37.3",
+    "mespeak": "2.0.2",
+    "pngjs": "7.0.0"
+  }
+}

@@ -5,3 +5,4 @@ target
 *.log
 
 .vercel
+node_modules/

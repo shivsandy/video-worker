@@ -47,3 +47,7 @@ The default `style` is `retro`; `32bit` and `modern` use the smoother vector cha
 ## Deploy
 
 Create a separate GitHub repository named `video-worker`, import it into Vercel, and add the `WORKER_SECRET` Production environment variable. Vercel's native Rust runtime is currently in beta on all plans.
+
+## Private Reel rendering
+
+The authenticated Rust planner accepts style reel for exactly 60 seconds. The separate Node function POST /api/movie accepts the timed story and optional base64 art map via the trusted gateway. It uses meSpeak, the bundled DejaVu font and FFmpeg to render 720×1280 H.264/AAC at 24 fps and streams the MP4 with an X-Captions base64 SRT header. Output files live only in a per-request temporary directory, removed after streaming. No automatic local render or paid fallback. Keep WORKER_SECRET private. Install dependencies using npm ci.
