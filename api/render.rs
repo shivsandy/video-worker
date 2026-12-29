@@ -236,7 +236,7 @@ async fn render(headers: HeaderMap, Json(request): Json<RenderRequest>) -> impl 
         }
         let mut shots = Vec::new();
         if request.scenes.is_empty() {
-            let duration = if request.duration==0 {8} else {request.duration};
+            let duration = if request.duration==0 {60} else {request.duration};
             let lines: Vec<_> = request.title.split(['.', '!', '?', '\n']).map(str::trim).filter(|x| !x.is_empty()).take(duration as usize).collect();
             let count=lines.len().max(1) as u32;
             for (i,line) in lines.iter().enumerate() {
