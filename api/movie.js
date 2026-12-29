@@ -1,5 +1,6 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os')
-const {pipeline}=require('node:stream/promises')
+const crypto=require('node:crypto')
+const {put}=require('@vercel/blob')
 const {render,places}=require('../reel/encode.cjs')
 module.exports=async(req,res)=>{
  res.setHeader('Cache-Control','private, no-store')
@@ -22,10 +23,22 @@ module.exports=async(req,res)=>{
   }
   await render(story,dir)
   const file=dir+'/reel.mp4'
-  res.setHeader('Content-Type','video/mp4')
-  res.setHeader('X-Movie-Bytes',fs.statSync(file).size)
-  res.setHeader('X-Captions',fs.readFileSync(dir+'/captions.srt').toString('base64'))
-  await pipeline(fs.createReadStream(file),res)
+  if(!process.env.BLOB_READ_WRITE_TOKEN)throw new Error('BLOB_READ_WRITE_TOKEN is not configured')
+  const suffix=crypto.randomUUID()
+  const video=await put(`reels/${Date.now()}-${suffix}.mp4`,fs.createReadStream(file),{
+   access:'public',
+   addRandomSuffix:false,
+   contentType:'video/mp4',
+   token:process.env.BLOB_READ_WRITE_TOKEN
+  })
+  const captions=await put(`reels/${Date.now()}-${suffix}.srt`,fs.createReadStream(dir+'/captions.srt'),{
+   access:'public',
+   addRandomSuffix:false,
+   contentType:'application/x-subrip',
+   token:process.env.BLOB_READ_WRITE_TOKEN
+  })
+  res.setHeader('Content-Type','application/json')
+  res.status(200).json({format:'reel-v1',duration:60,width:720,height:1280,fps:24,video_url:video.url,captions_url:captions.url})
  }catch(e){
   console.error('Movie failed',e.code||e.name)
   if(!res.headersSent)res.status(500).send(/^(Shorten narration|Speech exceeds)/.test(e.message)?e.message:'Worker encoding failed')
