@@ -118,6 +118,11 @@ fn prop_svg(prop: &Prop, width: u32, height: u32) -> String {
     match prop.kind.to_lowercase().as_str() {
         "tree" => format!(r##"<g transform="translate({x:.1} {y:.1})"><rect x="-10" y="-80" width="20" height="80" fill="#8b5a2b"/><circle cx="0" cy="-100" r="48" fill="{color}"/></g>"##),
         "cloud" => format!(r##"<g transform="translate({x:.1} {y:.1})" fill="{color}" opacity=".8"><circle cx="-35" cy="0" r="28"/><circle cx="0" cy="-15" r="38"/><circle cx="38" cy="0" r="28"/><rect x="-40" y="0" width="80" height="28" rx="14"/></g>"##),
+        "coin" => format!(r##"<g transform="translate({x:.1} {y:.1})" shape-rendering="crispEdges"><rect x="-12" y="-24" width="24" height="48" fill="{color}"/><rect x="-20" y="-12" width="40" height="24" fill="{color}"/><rect x="-4" y="-16" width="8" height="32" fill="#fff7ad"><animateTransform attributeName="transform" type="translate" values="0 0;0 -10;0 0" dur="1s" repeatCount="indefinite"/></rect></g>"##),
+        "brick" => format!(r##"<g transform="translate({x:.1} {y:.1})" shape-rendering="crispEdges"><rect x="-48" y="-20" width="96" height="40" fill="{color}" stroke="#451a03" stroke-width="5"/><path d="M-16-20V20M16-20V20M-48 0H48" stroke="#451a03" stroke-width="4"/></g>"##),
+        "bush" => format!(r##"<g transform="translate({x:.1} {y:.1})" shape-rendering="crispEdges"><rect x="-52" y="-22" width="104" height="34" fill="{color}"/><rect x="-34" y="-42" width="68" height="22" fill="{color}"/><rect x="-16" y="-58" width="32" height="18" fill="{color}"/></g>"##),
+        "flag" => format!(r##"<g transform="translate({x:.1} {y:.1})" shape-rendering="crispEdges"><rect x="-3" y="-130" width="6" height="130" fill="#e2e8f0"/><path d="M3-125 H60 L3-82Z" fill="{color}"/><rect x="-14" y="0" width="28" height="8" fill="#475569"/></g>"##),
+        "mountain" => format!(r##"<path d="M{x:.1} {y:.1} l100 -180 100 180z" fill="{color}" opacity=".9"/><path d="M{x:.1} {y:.1} l100 -180 30 55-28-10-25 45-20-12z" fill="#e0f2fe" opacity=".8"/>"##),
         _ => format!(r##"<path d="M{x:.1} {y:.1} l12 28 30 3-23 19 7 30-26-16-26 16 7-30-23-19 30-3z" fill="{color}"/>"##),
     }
 }
