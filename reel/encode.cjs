@@ -32,7 +32,7 @@ function frame({img,w,h,x,y},camera,f,n){
  return data
 }
 async function render(story,dir){
- require('./mix.cjs')(story,dir)
+ await require('./mix.cjs')(story,dir)
  fs.copyFileSync(require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf'),dir+'/DejaVuSans-Bold.ttf')
  fs.writeFileSync(dir+'/fonts.conf','<fontconfig><dir>'+dir+'</dir><cachedir>'+dir+'</cachedir></fontconfig>')
  const vf="scale=720:1280:flags=neighbor,subtitles=captions.srt:fontsdir=.:force_style='FontName=DejaVu Sans,FontSize=11,Bold=1,Outline=1,Shadow=0,MarginV=54,MarginL=18,MarginR=18,Alignment=2'"

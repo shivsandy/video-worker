@@ -2,17 +2,17 @@ const {execFileSync}=require('node:child_process'),fs=require('node:fs')
 const ff=require('@ffmpeg-installer/ffmpeg').path
 const rate=48000
 function stamp(s){return new Date(Math.round(s*1000)).toISOString().slice(11,23).replace('.',',')}
-const voice=require('mespeak')
-voice.loadConfig(require('mespeak/src/mespeak_config.json'))
-voice.loadVoice(require('mespeak/voices/en/en.json'))
-function mix(plan,dir){
+const {EdgeTTS}=require('node-edge-tts')
+async function mix(plan,dir){
+ const voice=new EdgeTTS({voice:process.env.REEL_VOICE||'en-US-AriaNeural',lang:'en-US',outputFormat:'audio-24khz-96kbitrate-mono-mp3',rate:process.env.REEL_VOICE_RATE||'-2%',pitch:process.env.REEL_VOICE_PITCH||'+0Hz',timeout:30000})
  const audio=new Float32Array(rate*plan.duration)
  const captions=[]
  for(const [i,shot] of plan.shots.entries()){
   const wav=dir+'/'+i+'.wav'
-  const data=voice.speak(shot.subtitle,{rawdata:'array',speed:153,pitch:42})
-  fs.writeFileSync(wav,Buffer.from(data))
+  const mp3=dir+'/'+i+'.mp3'
+  await voice.ttsPromise(shot.subtitle,mp3)
   const read=tempo=>execFileSync(ff,['-v','error','-i',wav,'-af','atempo='+tempo+',volume=1.1','-ar','48000','-ac','1','-f','f32le','-'],{maxBuffer:32000000})
+  execFileSync(ff,['-v','error','-y','-i',mp3,'-ar','48000','-ac','1',wav],{maxBuffer:32000000})
   let speech=read(1)
   const speed=speech.length/4/rate/(shot.duration-.22)
   if(speed>1.55)throw Error('Shorten narration in scene '+(i+1)+' or increase duration.')
@@ -27,6 +27,7 @@ function mix(plan,dir){
    captions.push([captions.length+1,stamp(a)+' --> '+stamp(b),words.slice(j,j+5).join(' ')].join('\n'))
   }
   fs.unlinkSync(wav)
+  fs.unlinkSync(mp3)
  }
  fs.writeFileSync(dir+'/captions.srt',captions.join('\n\n')+'\n')
  let seed=34,low=0
