@@ -7,6 +7,15 @@ function scene(shot){
  const indoor=['room','kitchen'].includes(shot.location)
  for(let y=0;y<H;y++)rect(bg,0,y,W,1,y<460?(indoor?0x40374b:0x17243b)+((y>>4)<<8):0x343b49)
  for(let i=0;i<9;i++){let x=i*45,h=90+(i*73)%230;rect(bg,x,460-h,40,h,indoor?0x61546a:0x26364d);for(let y=470-h;y<440;y+=30)rect(bg,x+8,y,9,12,0x9a8261)}
+ if(indoor){
+ rect(bg,20,160,130,170,0x272c40);rect(bg,26,166,118,158,0x7395ad);rect(bg,82,166,5,158,0x303b50)
+ rect(bg,205,350,130,105,0x51413d);rect(bg,195,340,150,12,0xa78b72)
+ if(shot.location==='kitchen'){for(let i=0;i<3;i++){rect(bg,210+i*40,370,35,70,0x846b56);rect(bg,235+i*40,390,4,12,0xd6bd8d)}}
+ }else if(['forest','meadow','snow','desert','beach','cave'].includes(shot.location)){
+ const ground={forest:0x294a36,meadow:0x557443,snow:0xaebec9,desert:0xa47c4b,beach:0xb49a6e,cave:0x3a303b}[shot.location]
+ rect(bg,0,460,W,180,ground)
+ for(let i=0;i<12;i++){const x=i*33,h=30+(i*43)%100;rect(bg,x,460-h,12,h,0x4d4038);rect(bg,x-12,440-h,36,36,shot.location==='snow'?0xcbdce1:0x355c49)}
+ }
  rect(bg,0,460,W,4,0x79818a)
  function limb(b,x,y,dx,dy,c){for(let k=0;k<=12;k++)rect(b,x+dx*k/12-5,y+dy*k/12-5,10,10,c)}
  function person(b,x,y,t,flip,alt,ch={},mouth=0){
@@ -29,6 +38,7 @@ function scene(shot){
  return f=>{
  const b=Buffer.from(bg),t=f/24,u=f/(shot.duration*24-1),moving=['walk','run','dash'].includes(shot.action)
  const offset=shot.camera==='pan'?Math.round((u-.5)*30):0
+ if(shot.camera==='pan'){for(let i=0;i<5;i++)rect(b,((i*83+offset*2+360)%360),530,5,70,0x252b35)}
  if(shot.action!=='landscape'){
   const cast=shot.cast?.length?shot.cast:Array.from({length:['talk','clash','standoff','finisher','transform'].includes(shot.action)?2:1},()=>({}))
   cast.forEach((ch,i)=>person(b,(cast.length===1?(moving?65+u*210:180):60+i*240/(cast.length-1))+offset,490,t+i*.4,i%2?-1:1,i%2,ch,(!shot.speaker?i===0:ch.id===shot.speaker)?(shot.mouth?.[f]||0):0))
