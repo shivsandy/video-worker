@@ -6,9 +6,10 @@ const {render}=require('../reel/encode.cjs')
 const {plan,places,InputError}=require('../reel/plan.cjs')
 
 function store(){
- const storeId=process.env.REELS_STORE_ID,oidcToken=process.env.VERCEL_OIDC_TOKEN
- if(!storeId||!oidcToken)throw Error('Private storage not configured')
- return {storeId,oidcToken,access:'private'}
+ // On Vercel the SDK obtains OIDC from the active request context.
+ const storeId=process.env.REELS_STORE_ID
+ if(!storeId)throw Error('Private storage not configured')
+ return {storeId,access:'private'}
 }
 const upload=(pathname,body,contentType)=>put(pathname,body,{
  ...store(),contentType,ttlDays:7,addRandomSuffix:false,allowOverwrite:false
@@ -89,7 +90,7 @@ module.exports=async(req,res)=>{
   const result=await task
   return res.status(result.status==='done'?200:422).json(await signed(result))
  }catch(e){
-  if(!(e instanceof InputError))console.error('Movie request failed',e.code||e.name)
+  if(!(e instanceof InputError))console.error('Movie request failed',e.code||e.name,failure(e))
   res.status(e instanceof InputError?400:503).json({error:failure(e)})
  }
 }
