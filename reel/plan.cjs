@@ -38,6 +38,16 @@ function plan(story,art={}){
  check(scenes.every(s=>s&&typeof s==='object'&&typeof s.subtitle==='string'),'Each scene needs a spoken subtitle.')
  check(story.mode==null||['battle','reel','procedural'].includes(story.mode),'Select reel, battle or procedural mode.')
  const procedural=story.mode==='procedural'
+ const cast=story.characters??[]
+ if(procedural){
+  check(Array.isArray(cast)&&cast.length<=4,'Use at most four characters.')
+  const ids=new Set()
+  for(const ch of cast){
+   check(ch&&typeof ch.id==='string'&&/^[a-z0-9_-]{1,32}$/.test(ch.id)&&!ids.has(ch.id),'Character IDs must be unique slugs.')
+   ids.add(ch.id)
+   for(const key of ['skin','hair','outfit','eyes'])check(ch[key]==null||typeof ch[key]==='string'&&/^#[0-9a-f]{6}$/i.test(ch[key]),'Character colors must be #RRGGBB.')
+  }
+ }
  const combat=story.mode==='battle'||(story.mode==null&&(scenes.some(s=>battle.includes(s.action))||/demon|battle|duel|rampage|sword fight/i.test(prompt)))
  const timed=scenes.some(s=>s.duration!=null)
  const weights=scenes.map(s=>s.subtitle.trim().split(/\s+/).length)
@@ -62,7 +72,15 @@ function plan(story,art={}){
   check(['push','pull','pan'].includes(camera),label+'camera must be push, pan or pull.')
   const action=s.action??(places.slice(0,6).includes(location)||custom?'landscape':infer(subtitle,combat,i,scenes.length))
   check((procedural?proceduralActions:combat?battle:other).includes(action),label+'choose '+(combat?battle:other).join(', ')+'.')
-  return {start,duration:len,location,subtitle,camera,action,...(procedural?{procedural:true}:{})}
+  const extra={}
+  if(procedural){
+   const ids=s.characters??cast.map(ch=>ch.id)
+   check(Array.isArray(ids)&&ids.length<=4&&new Set(ids).size===ids.length&&ids.every(id=>cast.some(ch=>ch.id===id)),label+'unknown or duplicate character.')
+   const effects=s.effects??[]
+   check(Array.isArray(effects)&&effects.length<=4&&effects.every(e=>['rain','fire','lightning','smoke'].includes(e)),label+'unsupported effects.')
+   Object.assign(extra,{procedural:true,cast:ids.map(id=>cast.find(ch=>ch.id===id)),effects})
+  }
+  return {start,duration:len,location,subtitle,camera,action,...extra}
  })
  check(cursor===duration,'Scenes total '+cursor+' seconds. Match '+duration+' seconds or omit all scene timings.')
  return {duration,mode:procedural?'procedural':combat?'battle':'reel',shots}
