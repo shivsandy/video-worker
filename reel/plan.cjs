@@ -78,7 +78,9 @@ function plan(story,art={}){
    check(Array.isArray(ids)&&ids.length<=4&&new Set(ids).size===ids.length&&ids.every(id=>cast.some(ch=>ch.id===id)),label+'unknown or duplicate character.')
    const effects=s.effects??[]
    check(Array.isArray(effects)&&effects.length<=4&&effects.every(e=>['rain','fire','lightning','smoke'].includes(e)),label+'unsupported effects.')
-   Object.assign(extra,{procedural:true,cast:ids.map(id=>cast.find(ch=>ch.id===id)),effects})
+   check(s.speaker==null||ids.includes(s.speaker),label+'speaker must be in the scene.')
+   check(s.voice==null||['en-US-AriaNeural','en-US-GuyNeural','en-US-JennyNeural'].includes(s.voice),label+'unsupported voice.')
+   Object.assign(extra,{procedural:true,cast:ids.map(id=>cast.find(ch=>ch.id===id)),effects,speaker:s.speaker,voice:s.voice})
   }
   return {start,duration:len,location,subtitle,camera,action,...extra}
  })
