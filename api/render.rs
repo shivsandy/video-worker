@@ -232,9 +232,9 @@ async fn render(headers: HeaderMap, Json(request): Json<RenderRequest>) -> impl 
     if request.style == "reel" {
         let seconds = request.duration;
         let n = request.scenes.len();
-        if seconds!=60 || n==0 || n>18 || n*2>seconds as usize ||
+        if !(15..=60).contains(&seconds) || n==0 || n>18 || n*2>seconds as usize ||
             request.scenes.iter().any(|s| s.subtitle.trim().is_empty() || s.subtitle.len()>600 || s.location.len()>48) {
-            return (StatusCode::BAD_REQUEST,Json(json!({"error":"Use 60 seconds and 1–18 narrated scenes with at least two seconds each."}))).into_response();
+            return (StatusCode::BAD_REQUEST,Json(json!({"error":"Use 15–60 seconds and 1–18 narrated scenes with at least two seconds each."}))).into_response();
         }
         let weight = |s:&Scene| s.subtitle.split_whitespace().count() as u32;
         let total:u32=request.scenes.iter().map(weight).sum();

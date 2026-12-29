@@ -37,7 +37,7 @@ async function signed(job){
   return (await presignUrl(grant,{access:'private',operation:'get',pathname,validUntil})).presignedUrl
  }
  const [video_url,captions_url]=await Promise.all([link('mp4'),link('srt')])
- return {...job,video_url,captions_url,links_expire:new Date(validUntil).toISOString()}
+ return {...job,video_url,download_url:video_url+'&download=1',captions_url:captions_url+'&download=1',links_expire:new Date(validUntil).toISOString()}
 }
 function failure(e){
  if(e instanceof InputError||/^(Shorten narration|Speech exceeds)/.test(e.message))return e.message

@@ -4,14 +4,21 @@ const rate=48000
 function stamp(s){return new Date(Math.round(s*1000)).toISOString().slice(11,23).replace('.',',')}
 const {EdgeTTS}=require('node-edge-tts')
 async function mix(plan,dir){
- const voice=new EdgeTTS({voice:process.env.REEL_VOICE||'en-US-AriaNeural',lang:'en-US',outputFormat:'audio-24khz-96kbitrate-mono-mp3',rate:process.env.REEL_VOICE_RATE||'-2%',pitch:process.env.REEL_VOICE_PITCH||'+0Hz',timeout:10000})
+ const voice=new EdgeTTS({voice:process.env.REEL_VOICE||'en-US-AriaNeural',lang:'en-US',outputFormat:'audio-24khz-96kbitrate-mono-mp3',rate:process.env.REEL_VOICE_RATE||'-2%',pitch:process.env.REEL_VOICE_PITCH||'+0Hz',timeout:10000,saveSubtitles:true})
  const audio=new Float32Array(rate*plan.duration)
  const captions=[]
- function caption(subtitle,start,length){
+ function caption(subtitle,start,length,boundaries=[],tempo=1){
   const words=subtitle.split(' ')
-  for(let j=0;j<words.length;j+=5){
-   const a=start+length*j/words.length,b=start+length*Math.min(j+5,words.length)/words.length
-   captions.push([captions.length+1,stamp(a)+' --> '+stamp(b),words.slice(j,j+5).join(' ')].join('\n'))
+  const timed=boundaries.length===words.length&&boundaries.every((item,i)=>
+   Number.isFinite(item.start)&&item.start>=0&&item.start<length*tempo*1000&&
+   (i===0||item.start>boundaries[i-1].start))
+  const at=i=>start+(timed&&i<words.length?boundaries[i].start/(tempo*1000):length*i/words.length)
+  for(let j=0;j<words.length;){
+   const remaining=words.length-j
+   const size=Math.ceil(remaining/Math.ceil(remaining/5))
+   const end=j+size
+   captions.push([captions.length+1,stamp(at(j))+' --> '+stamp(at(end)),words.slice(j,end).join(' ')].join('\n'))
+   j=end
   }
  }
  const voiceDeadline=Date.now()+85000
@@ -32,12 +39,14 @@ async function mix(plan,dir){
   let speech=read(1)
   const speed=speech.length/4/rate/(shot.duration-.22)
   if(speed>1.55)throw Error('Shorten narration in scene '+(i+1)+' or increase duration.')
-  if(speed>1)speech=read(Math.min(1.65,speed*1.025))
+  const tempo=speed>1?Math.min(1.65,speed*1.025):1
+  if(tempo>1)speech=read(tempo)
   const len=speech.length/4
   if(len>rate*(shot.duration-.1))throw Error('Speech exceeds scene '+(i+1))
   const start=shot.start+.09
   for(let j=0;j<len;j++)audio[Math.round(start*rate)+j]=speech.readFloatLE(j*4)
-  caption(shot.subtitle,start,len/rate)
+  const boundaries=fs.existsSync(mp3+'.json')?JSON.parse(fs.readFileSync(mp3+'.json','utf8')):[]
+  caption(shot.subtitle,start,len/rate,boundaries,tempo)
   fs.unlinkSync(wav)
   fs.unlinkSync(mp3)
  }

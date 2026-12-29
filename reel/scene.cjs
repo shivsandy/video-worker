@@ -106,8 +106,8 @@ function scene(shot,dir,stage=0){
   const t=f/24,u=f/(n-1),ease=u*u*(3-2*u),m=motion(shot,f,stage,hits)
   const z=1+.14*(shot.camera==='pull'?1-ease:shot.camera==='pan'?.55:ease)
   const pan=shot.camera==='pan'?(ease-.5)*22:0
-  const zoom=z+m.close*1.07+(battle&&!m.focus?.22*Math.max(0,1-Math.abs(m.d+2)/14):0)
-  const slide=pan-m.close*170
+  const zoom=z+m.push
+  const slide=pan+m.target*Math.min(zoom*87,m.push*150)
   const scale=base/zoom
   const left=x+(w-W*scale)/2-slide*scale
   const top=y+(h-H*base)/2+ground*(base-scale)
@@ -130,7 +130,7 @@ function scene(shot,dir,stage=0){
   if(battle)duel(p,asset('duel'),shot,f,m,ground,zoom,slide)
   else traveler(p,shot,t,u,ground,z)
   atmosphere(p,shot,shot.start+t)
-  const fade=Math.min(1,(f+1)/4,(n-f)/4)
+  const fade=Math.min(1,shot.start===0||!battle?(f+1)/4:1,battle?1:(n-f)/4)
   if(fade<1)for(let k=0;k<data.length;k++)data[k]*=fade
   return data
  }

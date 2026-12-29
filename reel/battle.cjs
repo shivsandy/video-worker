@@ -2,9 +2,10 @@
 // rival's sheet at the exact frame of the burst, then persists across cuts.
 function cues(shot){
  const frames=shot.duration*24
- if(shot.action==='standoff')return []
+ if(!['dash','clash','finisher','transform'].includes(shot.action))return []
  if(shot.action==='transform')return [frames/2]
- const count=Math.max(1,Math.floor(shot.duration/(shot.action==='clash'?2.1:3.1)))
+ if(shot.action==='finisher')return [Math.round(frames*.43)]
+ const count=Math.max(1,Math.floor(shot.duration/(shot.action==='clash'?2.1:2.5)))
  return Array.from({length:count},(_,i)=>Math.round(frames*(i+.62)/count))
 }
 const clamp=x=>Math.max(0,Math.min(1,x))
@@ -17,8 +18,25 @@ function motion(shot,f,stage,hits){
  const level=Math.min(2,stage+Number(focus&&d>=0))
  const burst=d>=0&&d<10?1-d/10:0
  const shake=Math.round((finish?8:5)*burst*Math.cos(2.7*f))
- const close=focus?smooth((d+56)/46)*(1-smooth((d-3)/21)):0
- return {d,beat,focus,finish,level,burst,shake,close}
+ const close=focus?smooth((d+68)/48)*(1-smooth((d-3)/21)):0
+ // Cut to an over-the-shoulder portrait, then back out to the contact plane.
+ const progress=f/(shot.duration*24)
+ let push=0,target=0
+ if(shot.action==='standoff'&&progress>.41){
+  push=1.25+.62*smooth((progress-.41)/.59)
+  target=1
+ }else if(focus){
+  push=close*1.13
+  target=-1
+ }else if(finishing){
+  push=d<0?1.32*(1-smooth((d+22)/18)):1.2*smooth((d-10)/38)
+  target=1
+ }else if(shot.action==='dash'||shot.action==='clash'){
+  const wind=smooth((d+25)/9)*(1-smooth((d+13)/10))
+  push=wind*.74+.32*Math.max(0,1-Math.abs(d+2)/14)
+  target=(beat%2?1:-1)*wind
+ }
+ return {d,beat,focus,finish,level,burst,shake,close,push,target}
 }
 // Atlas boxes include an anchor on the ground between the feet.
 // The two thrust silhouettes interlock at the tips; crop the empty corners.
@@ -40,18 +58,19 @@ function duel(p,atlas,shot,f,m,ground,zoom,pan){
  const collision=ground-76*zoom
  for(const enemy of [true,false]){
   const dir=enemy?-1:1,accent=enemy?enemyColor:0x6cdcff
-  const attacker=shot.action!=='dash'||enemy===!!(beat%2)
+  const attacker=shot.action!=='dash'||enemy===(beat%2===0)
   const windup=focus?enemy&&d<0&&d>-26:d>=-17&&d<-5
   const pose=windup?1:!focus&&d>=-5&&d<=6?(attacker?2:1):winner&&enemy?1:0
   const row=enemy?(level?2:1):0
   const box=rows[row][pose]
   const recoil=winner&&enemy?12*smooth(d/10):0
-  const rush=attacker?(enemy?12:10):64
+  const rush=attacker?(shot.action==='dash'?44:enemy?12:10):4
   const pos=180-dir*(90+recoil+4*Math.sin(time*2+dir)-rush*strike)
   const x=X(pos)
   const scale=(row===2?(titan?.408:.355):.39)*zoom
   const leap=focus?enemy?Math.sin(Math.PI*charge)*21:0:
-   d<0&&d>-10&&attacker?Math.sin(Math.PI*(d+10)/10)*(beat%2?30:12):0
+   d<0&&d>-10&&attacker?Math.sin(Math.PI*(d+10)/10)*(beat%2?30:12):
+   !enemy&&d>=-5&&d<=6&&titan?14:0
   const y=ground-Math.round(leap*zoom)
   p.shadow(x,ground,66*zoom)
   if(enemy&&(level||focus)){
