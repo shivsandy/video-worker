@@ -28,6 +28,9 @@ async function mix(plan,dir){
   const {speech,tempo}=fit(parts[i].audio,shot.duration,i)
   const len=speech.length/4,start=shot.start+.09
   for(let j=0;j<len;j++)audio[Math.round(start*rate)+j]=speech.readFloatLE(j*4)
+  if(shot.procedural){
+   shot.mouth=Array.from({length:shot.duration*24},(_,f)=>{let sum=0,count=0;const a=Math.max(0,Math.floor((f/24-.09)*rate)),b=Math.min(len,a+2000);for(let k=a;k<b;k+=16){sum+=Math.abs(speech.readFloatLE(k*4));count++}return Math.min(1,count?sum/count*12:0)})
+  }
   caption(shot.subtitle,start,len/rate,parts[i].words,tempo)
  }
  fs.writeFileSync(dir+'/captions.srt',captions.join('\n\n')+'\n')
