@@ -157,7 +157,8 @@ fn render_svg(request: RenderRequest) -> Result<RenderResponse, String> {
     if scenes.is_empty() { scenes.push(Scene { duration: if request.duration == 0 { 10 } else { request.duration.min(60) }, background: if valid_hex(&request.background) { request.background.clone() } else { default_background() }, subtitle: request.title.clone(), characters: vec![Character { name: "Hero".to_owned(), x: 50.0, y: 68.0, scale: 1.0, color: if valid_hex(&request.accent) { request.accent.clone() } else { default_accent() }, action: "wave".to_owned() }], props: vec![Prop { kind: "cloud".to_owned(), x: 80.0, y: 22.0, color: "#dbeafe".to_owned() }] }); }
     let total: u32 = scenes.iter().map(|scene| scene.duration.max(1)).sum();
     if total > 60 { return Err("total scene duration cannot exceed 60 seconds".to_owned()); }
-    let mut svg = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}" shape-rendering="crispEdges"><title>{}</title>"##, escape_xml(&request.title));
+    let render_hint = if request.style.to_lowercase() == "retro" { " shape-rendering=\"crispEdges\"" } else { "" };
+    let mut svg = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}"{render_hint}><title>{}</title>"##, escape_xml(&request.title));
     let mut start = 0;
     for scene in &scenes {
         let bg = if valid_hex(&scene.background) { scene.background.as_str() } else { "#101827" };

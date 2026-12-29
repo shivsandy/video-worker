@@ -42,7 +42,7 @@ Example body:
 }
 ```
 
-The default `style` is `retro`; `modern` keeps the smoother vector character renderer. Retro characters support `idle`, `walk`, `talk`, and `wave` actions. Props currently include `cloud`, `tree`, and `star`. The response contains an animated SVG. MP4 encoding and local Piper narration are the next worker extensions; Vercel Functions are limited to request-driven execution and are not persistent workers.
+The default `style` is `retro`; `32bit` and `modern` use the smoother vector character renderer. Retro characters support `idle`, `walk`, `talk`, and `wave` actions. Props currently include `cloud`, `tree`, and `star`. The response contains an animated SVG. MP4 encoding and local Piper narration are the next worker extensions; Vercel Functions are limited to request-driven execution and are not persistent workers.
 
 ## Deploy
 
