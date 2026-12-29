@@ -1,6 +1,6 @@
 # Video Worker
 
-CPU-only 2D animation worker for Vercel. It renders a lightweight animated SVG from JSON without a GPU or paid video-generation API.
+CPU-only 2D cartoon animation worker for Vercel. It renders lightweight animated SVG scenes from JSON without a GPU or paid video-generation API.
 
 ## Endpoint
 
@@ -14,16 +14,35 @@ Example body:
 
 ```json
 {
-  "title": "How rain forms",
-  "duration": 10,
-  "width": 1280,
-  "height": 720,
-  "background": "#101827",
-  "accent": "#5eead4"
+  "title": "A rainy day",
+  "scenes": [
+    {
+      "duration": 5,
+      "background": "#101827",
+      "subtitle": "The clouds gather",
+      "characters": [
+        { "name": "Mia", "x": 35, "y": 68, "color": "#5eead4", "action": "wave" }
+      ],
+      "props": [
+        { "kind": "cloud", "x": 75, "y": 20, "color": "#dbeafe" }
+      ]
+    },
+    {
+      "duration": 5,
+      "background": "#172554",
+      "subtitle": "Rain begins to fall",
+      "characters": [
+        { "name": "Mia", "x": 60, "y": 68, "color": "#f9a8d4", "action": "talk" }
+      ],
+      "props": [
+        { "kind": "tree", "x": 82, "y": 78, "color": "#4ade80" }
+      ]
+    }
+  ]
 }
 ```
 
-The response contains an animated SVG. This first worker is intentionally small and CPU-friendly. MP4 encoding and a richer scene DSL can be added later; Vercel Functions are limited to request-driven execution and are not persistent workers.
+Characters support `idle`, `walk`, `talk`, and `wave` actions. Props currently include `cloud`, `tree`, and `star`. The response contains an animated SVG. MP4 encoding and local Piper narration are the next worker extensions; Vercel Functions are limited to request-driven execution and are not persistent workers.
 
 ## Deploy
 
