@@ -4,18 +4,27 @@ const rate=48000
 function stamp(s){return new Date(Math.round(s*1000)).toISOString().slice(11,23).replace('.',',')}
 const {EdgeTTS}=require('node-edge-tts')
 async function mix(plan,dir){
- const voice=new EdgeTTS({voice:process.env.REEL_VOICE||'en-US-AriaNeural',lang:'en-US',outputFormat:'audio-24khz-96kbitrate-mono-mp3',rate:process.env.REEL_VOICE_RATE||'-2%',pitch:process.env.REEL_VOICE_PITCH||'+0Hz',timeout:30000})
+ const voice=new EdgeTTS({voice:process.env.REEL_VOICE||'en-US-AriaNeural',lang:'en-US',outputFormat:'audio-24khz-96kbitrate-mono-mp3',rate:process.env.REEL_VOICE_RATE||'-2%',pitch:process.env.REEL_VOICE_PITCH||'+0Hz',timeout:10000})
  const audio=new Float32Array(rate*plan.duration)
  const captions=[]
+ function caption(subtitle,start,length){
+  const words=subtitle.split(' ')
+  for(let j=0;j<words.length;j+=5){
+   const a=start+length*j/words.length,b=start+length*Math.min(j+5,words.length)/words.length
+   captions.push([captions.length+1,stamp(a)+' --> '+stamp(b),words.slice(j,j+5).join(' ')].join('\n'))
+  }
+ }
+ const voiceDeadline=Date.now()+85000
  for(const [i,shot] of plan.shots.entries()){
   const wav=dir+'/'+i+'.wav'
   const mp3=dir+'/'+i+'.mp3'
+  if(!plan.voiceWarning&&Date.now()>voiceDeadline)plan.voiceWarning='Voice service slow. Remaining scenes use captions only.'
   if(!plan.voiceWarning){
    try{await voice.ttsPromise(shot.subtitle,mp3)}
    catch(e){plan.voiceWarning=String(e.message).includes('429')?'Voice service rate limited. Remaining scenes use captions only.':'Voice service unavailable. Remaining scenes use captions only.'}
   }
   if(plan.voiceWarning){
-   captions.push([captions.length+1,stamp(shot.start)+' --> '+stamp(shot.start+shot.duration),shot.subtitle].join('\n'))
+   caption(shot.subtitle,shot.start,shot.duration)
    continue
   }
   const read=tempo=>execFileSync(ff,['-v','error','-i',wav,'-af','atempo='+tempo+',volume=1.1','-ar','48000','-ac','1','-f','f32le','-'],{maxBuffer:32000000})
@@ -28,11 +37,7 @@ async function mix(plan,dir){
   if(len>rate*(shot.duration-.1))throw Error('Speech exceeds scene '+(i+1))
   const start=shot.start+.09
   for(let j=0;j<len;j++)audio[Math.round(start*rate)+j]=speech.readFloatLE(j*4)
-  const words=shot.subtitle.split(' ')
-  for(let j=0;j<words.length;j+=5){
-   const a=start+len/rate*j/words.length,b=start+len/rate*Math.min(j+5,words.length)/words.length
-   captions.push([captions.length+1,stamp(a)+' --> '+stamp(b),words.slice(j,j+5).join(' ')].join('\n'))
-  }
+  caption(shot.subtitle,start,len/rate)
   fs.unlinkSync(wav)
   fs.unlinkSync(mp3)
  }
@@ -44,7 +49,8 @@ async function mix(plan,dir){
  const step=calm?.52:.39
  const scale=calm?[0,7,14,15,10,7,3,5,12,10,7,2,5,3,7,10]:[0,4,7,14,9,7,4,2,5,9,12,16,11,7,2,4]
  for(const shot of plan.shots){
-  const impact=plan.mode==='battle'?require('./battle.cjs').cue(shot):Infinity
+  const hits=require('./battle.cjs').cues(shot).map(frame=>frame*rate/24)
+  let impact=-Infinity,index=0
   for(let k=0;k<shot.duration*rate;k++){
    const j=shot.start*rate+k,t=j/rate,u=k/rate
    const beat=Math.floor(t/step),p=t%step
@@ -59,7 +65,8 @@ async function mix(plan,dir){
    const fx=['marble','foundation','dome','inlay'].includes(shot.location)?
     (.12*noise+.065*tone(845,q))*exp(-49*q):
     low*.08*(.6+.4*sin(2*u))+.033*tone(490,u)*exp(-5*u)
-   const strike=u<impact?0:(.24*noise+.35*tone(85,u-impact))*exp(-13*(u-impact))
+   if(k===hits[index]){impact=u;index++}
+   const strike=u-impact>.4?0:(.24*noise+.35*tone(85,u-impact))*exp(-13*(u-impact))
    audio[j]=Math.tanh(audio[j]+(music+fx+strike)*Math.min(1,t*3,(plan.duration-t)*2))
   }
  }

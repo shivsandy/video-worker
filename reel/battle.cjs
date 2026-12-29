@@ -1,53 +1,87 @@
-// The same impact frame drives the camera, blades, particles and sound.
-function cue(shot){
- return ['dash','clash','finisher'].includes(shot.action)?Math.round(shot.duration*24*.58)/24:Infinity
+// Frame numbers are shared by the mixer and camera. A transformation changes the
+// rival's sheet at the exact frame of the burst, then persists across cuts.
+function cues(shot){
+ const frames=shot.duration*24
+ if(shot.action==='standoff')return []
+ if(shot.action==='transform')return [frames/2]
+ const count=Math.max(1,Math.floor(shot.duration/(shot.action==='clash'?2.1:3.1)))
+ return Array.from({length:count},(_,i)=>Math.round(frames*(i+.62)/count))
 }
-const sprite=[
- '    b  b   b','  b bb bbbb','   bbhhhbbbbb',' bbbhhbbbboob','  bbbbbobssf','   bbbsbfsow','   obbsfsssf',' aaaabbsssf',
- '  daaaaaaa','   odhhbbdoo','  odbbhbbaao','  oabbbbhboo','   obbhhbbo','   oaaaaaao','  odbbbobbo','  obbhbohbbo',
- ' obhbbo obbo',' obbbo   obbo',' obdo    obdo',' oohoo   oohhoo'
+const clamp=x=>Math.max(0,Math.min(1,x))
+const smooth=x=>clamp(x)**2*(3-2*clamp(x))
+function motion(shot,f,stage,hits){
+ const focus=shot.action==='transform',finishing=shot.action==='finisher'
+ let d=Infinity,beat=0
+ for(const [i,at] of hits.entries())if(Math.abs(f-at)<Math.abs(d)){d=f-at;beat=i}
+ const finish=finishing&&beat===hits.length-1
+ const level=Math.min(2,stage+Number(focus&&d>=0))
+ const burst=d>=0&&d<10?1-d/10:0
+ const shake=Math.round((finish?8:5)*burst*Math.cos(2.7*f))
+ const close=focus?smooth((d+56)/46)*(1-smooth((d-3)/21)):0
+ return {d,beat,focus,finish,level,burst,shake,close}
+}
+// Atlas boxes include an anchor on the ground between the feet.
+// The two thrust silhouettes interlock at the tips; crop the empty corners.
+const rows=[
+ [[12,4,318,371,211],[370,105,715,370,594],[752,99,1254,361,981]],
+ [[0,390,358,768,187],[415,499,766,760,537],[710,459,1254,755,1010]],
+ [[0,771,373,1215,187],[407,910,770,1216,533],[680,862,1254,1209,1005]]
 ]
-function draw(data,shot,f,level){
- const t=f/24,u=t/shot.duration,d=t-cue(shot),hit=d>=0&&d<.26
- const rush=Math.max(0,Math.min(1,1+d*3,1-d*1.7))
- const final=shot.action==='finisher',power=shot.action==='transform'
- const shake=hit?Math.round(7*Math.cos(93*d)*(1-d/.26)):0
- if(shot.action==='clash'||final||shot.action==='dash'){
-  if(d===0)for(let i=0;i<data.length;i++)data[i]=120+(data[i]>>1)
- }
- function dot(x,y,c,size=2){
-  x=Math.round(x)+shake;y=Math.round(y)
-  for(let j=0;j<size;j++)for(let k=0;k<size;k++){
-   if(x+k<0||x+k>=360||y+j<0||y+j>=640)continue
-   const i=3*((y+j)*360+x+k)
-   data[i]=c>>16;data[i+1]=c>>8;data[i+2]=c
+function duel(p,atlas,shot,f,m,ground,zoom,pan){
+ const {d,beat,focus,finish,level,burst,shake,close}=m
+ const time=shot.start+f/24
+ const strike=focus?0:smooth((d+8)/8)*(1-smooth((d-3)/13))
+ const charge=focus?Math.max(0,1-Math.abs(d)/48):0
+ const X=x=>Math.round(180+(x-180)*zoom+pan+shake)
+ const enemyColor=[0xff408c,0xff932b,0xffda5c][level]
+ const titan=level===2
+ const winner=finish&&d>0
+ const center=X(180)
+ const collision=ground-76*zoom
+ for(const enemy of [true,false]){
+  const dir=enemy?-1:1,accent=enemy?enemyColor:0x6cdcff
+  const attacker=shot.action!=='dash'||enemy===!!(beat%2)
+  const windup=focus?enemy&&d<0&&d>-26:d>=-17&&d<-5
+  const pose=windup?1:!focus&&d>=-5&&d<=6?(attacker?2:1):winner&&enemy?1:0
+  const row=enemy?(level?2:1):0
+  const box=rows[row][pose]
+  const recoil=winner&&enemy?12*smooth(d/10):0
+  const rush=attacker?(enemy?12:10):64
+  const pos=180-dir*(90+recoil+4*Math.sin(time*2+dir)-rush*strike)
+  const x=X(pos)
+  const scale=(row===2?(titan?.408:.355):.39)*zoom
+  const leap=focus?enemy?Math.sin(Math.PI*charge)*21:0:
+   d<0&&d>-10&&attacker?Math.sin(Math.PI*(d+10)/10)*(beat%2?30:12):0
+  const y=ground-Math.round(leap*zoom)
+  p.shadow(x,ground,66*zoom)
+  if(enemy&&(level||focus)){
+   p.light(x,y-72*zoom,Math.round((83+charge*45)*zoom),accent,.14+charge*.44)
+   for(let i=0;i<30+15*level;i++){
+    const u=(i*.618+time*(.32+.07*(i%4)))%1
+    p.dot(x+(43+22*Math.sin(i*37))*Math.sin(i*14+u)*zoom,y-u*198*zoom,accent,1-u,i%3?1:2)
+   }
+  }
+  const mask=(sx,sy)=>row===1&&pose===1&&sx>702&&sy<624||
+    row===1&&pose===2&&sx<770&&sy>621||
+    row===2&&pose===1&&sx>671&&sy<1022||
+    row===2&&pose===2&&sx<775&&sy>1022
+  p.sprite(atlas,box,x,y,scale,pose===0?Math.sin(time*4+dir)*2:0,mask)
+  if(focus&&enemy&&close||titan&&enemy){
+   p.light(x,y-75*zoom,Math.round((70+charge*35)*zoom),enemyColor,.08+.24*charge)
   }
  }
- for(const side of [1,-1]){
-  const enemy=side<0,L=enemy?level:0
-  const size=5+L,accent=enemy?[0xff485b,0xf554ff,0xffaa37][L]:0x43edff
-  const colors={o:0x100e20,b:enemy?0x4a1d45:0x233455,h:enemy?0xad5078:0x708eba,
-   a:accent,d:enemy?0x891642:0x136c9a,s:0xc67568,f:0xffdbab,w:0xffffff}
-  const recoil=enemy&&d>0?Math.min(1,d*5)*(final?99:32)*Math.exp(-d*(final?.01:2)):0
-  const x=180-side*(104-57*rush+recoil),y=405-Math.round(3*Math.sin(5*t+side))-(!enemy?36*Math.sin(Math.PI*rush):0)
-  for(let i=0;i<55;i++){
-   const p=(i*47+Math.floor(85*t))%155
-   dot(x+Math.sin(i*13+t)*size*7,y-p,accent,enemy&&power?4:2)
+ if(focus||burst){
+  const bx=focus?X(276):center,by=focus?ground-80*zoom:collision
+  if(burst){
+   p.light(bx,by,Math.round((finish?195:115)*zoom),focus?enemyColor:0xffe8b0,burst*.86)
+   for(let i=0;i<56;i++){
+    const a=i*2.4,r=(12+i%7)*d*zoom
+    for(let k=0;k<10;k++){
+     const s=r+k*zoom
+     p.dot(bx+s*Math.cos(a),by+s*Math.sin(a)+d*d*.24,k<6?0xffad3a:0xfff8cb,burst,2)
+    }
+   }
   }
-  for(let i=0;i<55;i++)dot(x-side*(14+i),y-64+i*.27+6*Math.sin(i*.12+8*t),accent,6)
-  sprite.forEach((row,r)=>[...row].forEach((key,k)=>{
-   if(colors[key])dot(x+side*((k-6)*size+(19-r)*rush),y+(r-20)*size,colors[key],size)
-  }))
-  for(let h=0;h<L;h++)for(let i=0;i<28;i++)dot(x+(h?1:-1)*(13+i*.65),y-18*size-i,accent,5)
-  const angle=-1.35+1.82*Math.max(0,Math.min(1,(d+.16)*5))
-  for(let i=0;i<65;i++){
-   const a=x+side*(18+i*Math.cos(angle)),b=y-48+i*Math.sin(angle)
-   dot(a,b,accent,6);dot(a+2,b+1,0xffffff,2)
-  }
- }
- if(hit)for(let i=0;i<38;i++)for(let j=0;j<14;j++){
-  const radius=d*(final?880:480)+j
-  dot(180+radius*Math.cos(i*7),350+radius*Math.sin(i*7),j<9?0xffad44:0xffffec,3)
  }
 }
-module.exports={draw,cue}
+module.exports={duel,cues,motion}
