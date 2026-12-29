@@ -10,7 +10,14 @@ async function mix(plan,dir){
  for(const [i,shot] of plan.shots.entries()){
   const wav=dir+'/'+i+'.wav'
   const mp3=dir+'/'+i+'.mp3'
-  await voice.ttsPromise(shot.subtitle,mp3)
+  if(!plan.voiceWarning){
+   try{await voice.ttsPromise(shot.subtitle,mp3)}
+   catch(e){plan.voiceWarning=String(e.message).includes('429')?'Voice service rate limited. Remaining scenes use captions only.':'Voice service unavailable. Remaining scenes use captions only.'}
+  }
+  if(plan.voiceWarning){
+   captions.push([captions.length+1,stamp(shot.start)+' --> '+stamp(shot.start+shot.duration),shot.subtitle].join('\n'))
+   continue
+  }
   const read=tempo=>execFileSync(ff,['-v','error','-i',wav,'-af','atempo='+tempo+',volume=1.1','-ar','48000','-ac','1','-f','f32le','-'],{maxBuffer:32000000})
   execFileSync(ff,['-v','error','-y','-i',mp3,'-ar','48000','-ac','1',wav],{maxBuffer:32000000})
   let speech=read(1)
@@ -37,6 +44,7 @@ async function mix(plan,dir){
  const step=calm?.52:.39
  const scale=calm?[0,7,14,15,10,7,3,5,12,10,7,2,5,3,7,10]:[0,4,7,14,9,7,4,2,5,9,12,16,11,7,2,4]
  for(const shot of plan.shots){
+  const impact=plan.mode==='battle'?require('./battle.cjs').cue(shot):Infinity
   for(let k=0;k<shot.duration*rate;k++){
    const j=shot.start*rate+k,t=j/rate,u=k/rate
    const beat=Math.floor(t/step),p=t%step
@@ -51,7 +59,8 @@ async function mix(plan,dir){
    const fx=['marble','foundation','dome','inlay'].includes(shot.location)?
     (.12*noise+.065*tone(845,q))*exp(-49*q):
     low*.08*(.6+.4*sin(2*u))+.033*tone(490,u)*exp(-5*u)
-   audio[j]=Math.tanh(audio[j]+(music+fx)*Math.min(1,t*3,(plan.duration-t)*2))
+   const strike=u<impact?0:(.24*noise+.35*tone(85,u-impact))*exp(-13*(u-impact))
+   audio[j]=Math.tanh(audio[j]+(music+fx+strike)*Math.min(1,t*3,(plan.duration-t)*2))
   }
  }
  fs.writeFileSync(dir+'/mix.raw',Buffer.from(audio.buffer,0,audio.byteLength-4096))

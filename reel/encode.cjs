@@ -39,10 +39,21 @@ async function render(story,dir){
  const child=spawn(ff,['-v','error','-f','rawvideo','-pix_fmt','rgb24','-s','360x640','-r','24','-i','-','-f','f32le','-ar','48000','-ac','1','-i','mix.raw','-vf',vf,'-c:v','libx264','-preset','veryfast','-threads','2','-crf','19','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart','reel.mp4'],{cwd:dir,env:{PATH:process.env.PATH,FONTCONFIG_FILE:dir+'/fonts.conf'},stdio:['pipe','ignore','inherit'],windowsHide:true})
  const finished=require('node:events').once(child,'close')
  try{
+  let level=0
   for(const shot of story.shots){
    const image=source(shot.location,dir),n=shot.duration*24
    for(let f=0;f<n;f++){
-    if(!child.stdin.write(frame(image,shot.camera,f,n)))await require('node:events').once(child.stdin,'drain')
+    const pixels=frame(image,shot.camera,f,n)
+    if(story.mode==='battle'){
+     const delta=f-24*require('./battle.cjs').cue(shot)
+     if(delta>=0&&delta<6){
+      const offset=Math.round((6-delta)*Math.cos(delta*4))*360*3
+      pixels.copyWithin(Math.max(0,offset),Math.max(0,-offset))
+     }
+     if(shot.action==='transform'&&f===n/2)level=Math.min(2,level+1)
+     require('./battle.cjs').draw(pixels,shot,f,level)
+    }
+    if(!child.stdin.write(pixels))await require('node:events').once(child.stdin,'drain')
    }
   }
   child.stdin.end()

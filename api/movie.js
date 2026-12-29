@@ -7,11 +7,11 @@ module.exports=async(req,res)=>{
  if(req.method!=='POST'||!process.env.WORKER_SECRET||req.headers.authorization!=='Bearer '+process.env.WORKER_SECRET)return res.status(401).end()
  const {story,art={}}=req.body||{}
  let cursor=0
- if(!Array.isArray(story?.shots)||story.shots.length>18||story.duration!==60||story.shots.some(s=>{
-  if(s.start!==cursor||!Number.isInteger(s.duration)||s.duration<2||typeof s.subtitle!=='string'||!s.subtitle.trim()||s.subtitle.length>600||/[{}\\<>\x00-\x1f]/.test(s.subtitle))return true
+ if(!Array.isArray(story?.shots)||story.shots.length>18||!Number.isInteger(story.duration)||story.duration<15||story.duration>60||story.shots.some(s=>{
+  if(!s||s.start!==cursor||!Number.isInteger(s.duration)||s.duration<2||typeof s.subtitle!=='string'||!s.subtitle.trim()||s.subtitle.length>600||/[{}\\<>\x00-\x1f]/.test(s.subtitle))return true
   cursor+=s.duration
   return !places.includes(s.location)&&!(typeof s.location==='string'&&/^art-[a-z0-9-]{1,32}$/.test(s.location)&&typeof art[s.location]==='string')
- })||cursor!==60)return res.status(400).send('Expected a 60 second storyboard')
+ })||cursor!==story.duration)return res.status(400).send('Use consecutive scenes of at least 2 seconds totaling the requested 15–60 seconds, with supported locations and plain narration.')
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'movie-'))
  try{
   let pixels=0
@@ -38,7 +38,7 @@ module.exports=async(req,res)=>{
    token:process.env.BLOB_READ_WRITE_TOKEN
   })
   res.setHeader('Content-Type','application/json')
-  res.status(200).json({format:'reel-v1',duration:60,width:720,height:1280,fps:24,video_url:video.url,captions_url:captions.url})
+  res.status(200).json({format:'reel-v1',warning:story.voiceWarning,duration:story.duration,width:720,height:1280,fps:24,video_url:video.url,captions_url:captions.url})
  }catch(e){
   console.error('Movie failed',e.code||e.name)
   if(!res.headersSent)res.status(500).send(/^(Shorten narration|Speech exceeds)/.test(e.message)?e.message:'Worker encoding failed')
