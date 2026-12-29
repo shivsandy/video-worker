@@ -19,30 +19,38 @@ async function mix(plan,dir,checkpoint){
    j=end
   }
  }
- const parts=await narrate(plan,checkpoint)
- const local=[],silent=[]
- for(const [i,shot] of plan.shots.entries()){
+ const {mouthFrames,lines}=require('./dialogue.cjs')
+ const segments=lines(plan)
+ const parts=segments.length?await narrate({...plan,shots:segments},checkpoint):[]
+ const local=new Set(),silent=new Set()
+ for(const shot of plan.shots)if(shot.procedural)shot.visemes=Array.from({length:shot.duration*24},()=>({shape:'closed',open:0}))
+ for(const [i,line] of segments.entries()){
+  const shot=plan.shots[line.index]
   let fitted
   if(parts[i]){
-   try{fitted=fit(parts[i].audio,shot.duration,i)}
+   try{fitted=fit(parts[i].audio,line.duration,line.index)}
    catch(e){if(!parts[i].offline)throw e}
   }
   if(!fitted){
-   silent.push(i+1)
-   caption(shot.subtitle,shot.start,shot.duration)
+   silent.add(line.index+1)
+   if(shot.captions!==false)caption(line.subtitle,line.start,line.duration)
    continue
   }
-  if(parts[i].offline)local.push(i+1)
+  if(parts[i].offline)local.add(line.index+1)
   const {speech,tempo}=fitted
-  const len=speech.length/4,start=shot.start+.09
+  const len=speech.length/4,start=line.start+.09
   for(let j=0;j<len;j++)audio[Math.round(start*rate)+j]=speech.readFloatLE(j*4)
   if(shot.procedural){
-   shot.mouth=Array.from({length:shot.duration*24},(_,f)=>{let sum=0,count=0;const a=Math.max(0,Math.floor((f/24-.09)*rate)),b=Math.min(len,a+2000);for(let k=a;k<b;k+=16){sum+=Math.abs(speech.readFloatLE(k*4));count++}return Math.min(1,count?sum/count*12:0)})
+   const visemes=mouthFrames(line.subtitle,parts[i].words,speech,tempo,line.duration,line.speaker)
+   for(let j=0;j<visemes.length;j++){
+    const frame=Math.round((line.at+.09)*24)+j
+    if(frame<shot.visemes.length)shot.visemes[frame]=visemes[j]
+   }
   }
-  caption(shot.subtitle,start,len/rate,parts[i].words,tempo)
+  if(shot.captions!==false)caption(line.subtitle,start,len/rate,parts[i].words,tempo)
  }
- plan.voiceWarning=[local.length?'Offline voice in scenes '+local.join(', ')+'.':'',
-  silent.length?'Captions only in scenes '+silent.join(', ')+'.':''].filter(Boolean).join(' ')||undefined
+ plan.voiceWarning=[local.size?'Offline voice in scenes '+[...local].join(', ')+'.':'',
+  silent.size?'Captions only or no speech in scenes '+[...silent].join(', ')+'.':''].filter(Boolean).join(' ')||undefined
  fs.writeFileSync(dir+'/captions.srt',captions.join('\n\n')+'\n')
  let seed=34,low=0
  const {sin,PI,exp}=Math
@@ -51,7 +59,7 @@ async function mix(plan,dir,checkpoint){
  const step=calm?.52:.39
  const scale=calm?[0,7,14,15,10,7,3,5,12,10,7,2,5,3,7,10]:[0,4,7,14,9,7,4,2,5,9,12,16,11,7,2,4]
  for(const shot of plan.shots){
-  const hits=require('./battle.cjs').cues(shot).map(frame=>frame*rate/24)
+  const hits=(shot.procedural?require('./motion.cjs').impactTimes(shot).map(t=>Math.round(t*rate)):require('./battle.cjs').cues(shot).map(frame=>Math.round(frame*rate/24)))
   let impact=-Infinity,index=0
   for(let k=0;k<shot.duration*rate;k++){
    const j=shot.start*rate+k,t=j/rate,u=k/rate
@@ -72,9 +80,10 @@ async function mix(plan,dir,checkpoint){
    audio[j]=Math.tanh(audio[j]+(music+fx+strike)*Math.min(1,t*3,(plan.duration-t)*2))
   }
  }
- fs.writeFileSync(dir+'/mix.raw',Buffer.from(audio.buffer,0,audio.byteLength-4096))
+ fs.writeFileSync(dir+'/mix.raw',Buffer.from(audio.buffer,0,audio.byteLength))
 }
 module.exports=mix
+
 
 
 

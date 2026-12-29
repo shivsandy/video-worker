@@ -15,6 +15,8 @@ jobs:
       - run: npm ci
       - run: node --test test/jobs.test.cjs
       - run: node --test test/phase2.test.cjs
+      - run: node --test test/phase3.test.cjs
       - run: node --test test/procedural.test.cjs
       - run: node --test test/reel.test.cjs
+
 

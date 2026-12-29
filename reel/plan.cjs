@@ -1,7 +1,9 @@
 const places=['commission','foundation','marble','dome','inlay','taj','forest','cave','tower','meadow','desert','snow','beach','castle','village','storm']
 const battle=['standoff','dash','clash','transform','finisher']
 const other=['walk','run','discover','landscape']
-const proceduralActions=[...battle,...other,'talk','idle']
+const {actions:proceduralActions,attacks}=require('./motion.cjs')
+const voices=['en-US-AriaNeural','en-US-GuyNeural','en-US-JennyNeural']
+const emotions=['neutral','happy','sad','angry','fear','surprised']
 const locations=[
  [/taj mahal|agra/i,'taj'],[/castle|fortress|bridge|citadel/i,'castle'],[/cave|lava|volcan/i,'cave'],
  [/forest|woodland|woods|jungle/i,'forest'],[/snow|ice|winter/i,'snow'],[/ocean|beach|sea\b|shore/i,'beach'],
@@ -35,7 +37,7 @@ function plan(story,art={}){
   scenes=lines.map(subtitle=>({subtitle}))
  }
  check(Array.isArray(scenes)&&scenes.length&&scenes.length<=Math.min(18,duration/2),'Use 1 to 18 scenes, with at least 2 seconds per scene.')
- check(scenes.every(s=>s&&typeof s==='object'&&typeof s.subtitle==='string'),'Each scene needs a spoken subtitle.')
+ check(scenes.every(s=>s&&typeof s==='object'&&(s.subtitle==null||typeof s.subtitle==='string')),'Scenes must be objects with optional plain subtitle text.')
  check(story.mode==null||['battle','reel','procedural'].includes(story.mode),'Select reel, battle or procedural mode.')
  const procedural=story.mode==='procedural'
  const cast=story.characters??[]
@@ -45,18 +47,21 @@ function plan(story,art={}){
   for(const ch of cast){
    check(ch&&typeof ch.id==='string'&&/^[a-z0-9_-]{1,32}$/.test(ch.id)&&!ids.has(ch.id),'Character IDs must be unique slugs.')
    ids.add(ch.id)
+   check(ch.build==null||['slim','athletic','stocky'].includes(ch.build),'Unsupported character build.')
+   check(ch.hairstyle==null||['short','spiky','long'].includes(ch.hairstyle),'Unsupported hairstyle.')
+   check(ch.voice==null||voices.includes(ch.voice),'Unsupported character voice.')
    for(const key of ['skin','hair','outfit','eyes'])check(ch[key]==null||typeof ch[key]==='string'&&/^#[0-9a-f]{6}$/i.test(ch[key]),'Character colors must be #RRGGBB.')
   }
  }
  const combat=story.mode==='battle'||(story.mode==null&&(scenes.some(s=>battle.includes(s.action))||/demon|battle|duel|rampage|sword fight/i.test(prompt)))
  const timed=scenes.some(s=>s.duration!=null)
- const weights=scenes.map(s=>s.subtitle.trim().split(/\s+/).length)
+ const weights=scenes.map(s=>Math.max(1,(s.dialogue?.length&&Array.isArray(s.dialogue)?s.dialogue.map(d=>d?.text||'').join(' '):s.subtitle||'').trim().split(/\s+/).length))
  const total=weights.reduce((a,b)=>a+b,0)
  let cursor=0,weight=0,previous=setting(prompt)||(combat?'castle':null)
  const shots=scenes.map((s,i)=>{
   const label='Scene '+(i+1)+': '
-  const subtitle=s.subtitle.replace(/\s+/g,' ').trim()
-  check(subtitle&&subtitle.length<=600&&!/[{}\\<>\x00-\x1f]/.test(subtitle),label+'use plain narration without markup, up to 600 characters.')
+  const subtitle=(s.subtitle||'').replace(/\s+/g,' ').trim()
+  check(subtitle.length<=600&&!/[{}\\<>\x00-\x1f]/.test(subtitle),label+'use plain narration without markup, up to 600 characters.')
   const start=cursor
   check(s.start==null||s.start===start,label+'expected start '+start+' seconds.')
   weight+=weights[i]
@@ -66,13 +71,17 @@ function plan(story,art={}){
   check(weights[i]<=3*len,label+'shorten narration to at most '+3*len+' words, ideally '+2*len+'.')
   const location=s.location??setting(subtitle)??previous??(procedural?'city':null)
   const custom=typeof location==='string'&&/^art-[a-z0-9-]{1,32}$/.test(location)&&typeof art?.[location]==='string'
-  check(places.includes(location)||custom||(procedural&&['city','street','room','kitchen'].includes(location)),label+'choose a supported location. Available: '+places.join(', ')+'.')
+  check(places.includes(location)||(!procedural&&custom)||(procedural&&['city','street','room','kitchen'].includes(location)),label+'choose a supported location. Available: '+places.join(', ')+'.')
   previous=location
   const camera=s.camera??['push','pan','pull'][i%3]
-  check(['push','pull','pan'].includes(camera),label+'camera must be push, pan or pull.')
+  check((procedural?['push','pull','pan','track','close','static']:['push','pull','pan']).includes(camera),label+'camera must be push, pan or pull.')
   const action=s.action??(places.slice(0,6).includes(location)||custom?'landscape':infer(subtitle,combat,i,scenes.length))
-  check((procedural?proceduralActions:combat?battle:other).includes(action),label+'choose '+(combat?battle:other).join(', ')+'.')
+  check((procedural?proceduralActions:combat?battle:other).includes(action),label+'choose '+(procedural?proceduralActions:combat?battle:other).join(', ')+'.')
   const extra={}
+  check(s.captions==null||typeof s.captions==='boolean',label+'captions must be boolean.')
+  if(s.captions===false)extra.captions=false
+  if(s.transition!=null){check(['cut','fade','wipe'].includes(s.transition),label+'unsupported transition.');extra.transition=s.transition}
+  if(!procedural)check(s.dialogue==null&&s.moves==null&&s.keyframes==null&&s.expression==null&&s.lighting==null,label+'advanced controls need procedural mode.')
   if(procedural){
    const ids=s.characters??cast.map(ch=>ch.id)
    check(Array.isArray(ids)&&ids.length<=4&&new Set(ids).size===ids.length&&ids.every(id=>cast.some(ch=>ch.id===id)),label+'unknown or duplicate character.')
@@ -80,11 +89,47 @@ function plan(story,art={}){
    check(Array.isArray(effects)&&effects.length<=4&&effects.every(e=>['rain','fire','lightning','smoke'].includes(e)),label+'unsupported effects.')
    check(s.speaker==null||ids.includes(s.speaker),label+'speaker must be in the scene.')
    check(s.voice==null||['en-US-AriaNeural','en-US-GuyNeural','en-US-JennyNeural'].includes(s.voice),label+'unsupported voice.')
-   Object.assign(extra,{procedural:true,cast:ids.map(id=>cast.find(ch=>ch.id===id)),effects,speaker:s.speaker,voice:s.voice})
+   check(s.expression==null||emotions.includes(s.expression),label+'unsupported expression.')
+   check(s.lighting==null||['day','dusk','night','fire'].includes(s.lighting),label+'unsupported lighting.')
+   const members=ids.map(id=>cast.find(ch=>ch.id===id))
+   if(s.dialogue!=null){
+    check(!subtitle&&Array.isArray(s.dialogue)&&s.dialogue.length>=1&&s.dialogue.length<=8,label+'use either subtitle or up to eight dialogue lines.')
+    let end=0
+    extra.dialogue=s.dialogue.map(d=>{
+     check(d&&ids.includes(d.speaker)&&Number.isFinite(d.at)&&Number.isFinite(d.duration)&&d.at>=end&&d.duration>=1&&d.at+d.duration<=len,label+'dialogue must be ordered, nonoverlapping and within scene.')
+     check(typeof d.text==='string'&&d.text.trim()&&d.text.length<=600&&!/[{}\\<>\x00-\x1f]/.test(d.text)&&d.text.trim().split(/\s+/).length<=3*d.duration,label+'invalid dialogue text or timing.')
+     check(d.voice==null||voices.includes(d.voice),label+'unsupported dialogue voice.')
+     end=d.at+d.duration
+     return {speaker:d.speaker,at:d.at,duration:d.duration,text:d.text.trim(),voice:d.voice||members.find(c=>c.id===d.speaker)?.voice}
+    })
+   }
+   if(s.moves!=null){
+    check(Array.isArray(s.moves)&&s.moves.length>=1&&s.moves.length<=24,label+'use 1–24 choreography moves.')
+    let end=0
+    extra.moves=s.moves.map(m=>{
+     check(m&&ids.includes(m.actor)&&proceduralActions.includes(m.action)&&Number.isFinite(m.at)&&Number.isFinite(m.duration)&&m.at>=end&&m.duration>=.25&&m.at+m.duration<=len,label+'invalid move timing or actor.')
+     check(m.target==null||ids.includes(m.target)&&m.target!==m.actor,label+'invalid move target.')
+     if(attacks.includes(m.action))check(m.target!=null,label+'attack requires target.')
+     end=m.at+m.duration
+     return {at:m.at,duration:m.duration,actor:m.actor,target:m.target,action:m.action}
+    })
+   }
+   if(s.keyframes!=null){
+    check(Array.isArray(s.keyframes)&&s.keyframes.length<=64,label+'maximum 64 keyframes.')
+    const last=Object.create(null)
+    extra.keyframes=s.keyframes.map(k=>{
+     check(k&&ids.includes(k.actor)&&Number.isFinite(k.time)&&k.time>=0&&k.time<=len&&(last[k.actor]===undefined||k.time>last[k.actor])&&Array.isArray(k.angles)&&k.angles.length===8&&k.angles.every(a=>Number.isFinite(a)&&Math.abs(a)<=Math.PI),label+'invalid keyframe; eight joint angles in radians.')
+     last[k.actor]=k.time
+     return {actor:k.actor,time:k.time,angles:k.angles}
+    })
+   }
+   Object.assign(extra,{expression:s.expression,lighting:s.lighting,procedural:true,cast:ids.map(id=>cast.find(ch=>ch.id===id)),effects,speaker:s.speaker,voice:s.voice||members.find(c=>c.id===s.speaker)?.voice})
   }
   return {start,duration:len,location,subtitle,camera,action,...extra}
  })
  check(cursor===duration,'Scenes total '+cursor+' seconds. Match '+duration+' seconds or omit all scene timings.')
+ check(shots.reduce((n,s)=>n+(s.dialogue?.length|| (s.subtitle?1:0)),0)<=48,'Use at most 48 spoken lines per video.')
  return {duration,mode:procedural?'procedural':combat?'battle':'reel',shots}
 }
 module.exports={plan,places,InputError}
+

@@ -35,11 +35,11 @@ function decode({mp3,words}){
  })
  return {audio,words}
 }
-function offline(text){
+function offline(text,voice){
  const m=require('mespeak')
  if(!m.isConfigLoaded())m.loadConfig(require('mespeak/src/mespeak_config.json'))
  if(!m.getDefaultVoice())m.loadVoice(require('mespeak/voices/en/en-us.json'))
- const wav=m.speak(text,{rawdata:'buffer',speed:175})
+ const wav=m.speak(text,{rawdata:'buffer',speed:175,pitch:voice==='en-US-GuyNeural'?35:voice==='en-US-JennyNeural'?65:50})
  if(!wav?.length)throw Error('No offline speech')
  const audio=execFileSync(ff,['-v','error','-i','pipe:0',...pcm,'pipe:1'],{input:wav,maxBuffer:32000000,windowsHide:true})
  return {audio,words:[],offline:true}
@@ -80,7 +80,7 @@ async function narrate(plan,checkpoint,Voice=EdgeTTS){
    const i=cursor++,shot=shots[i]
    try{parts[i]=await synthesize(shot.voice,shot.subtitle,shot.start)}
    catch{
-    try{parts[i]=offline(shot.subtitle)}catch{parts[i]=null}
+    try{parts[i]=offline(shot.subtitle,shot.voice)}catch{parts[i]=null}
    }
   }
  }
@@ -107,4 +107,5 @@ function fit(audio,seconds,index){
  return {speech,tempo}
 }
 module.exports={split,narrate,fit}
+
 

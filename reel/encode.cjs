@@ -7,7 +7,7 @@ async function render(story,dir,report=async()=>{},checkpoint){
  await report(0)
  fs.copyFileSync(require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf'),dir+'/DejaVuSans-Bold.ttf')
  fs.writeFileSync(dir+'/fonts.conf','<fontconfig><dir>'+dir+'</dir><cachedir>'+dir+'</cachedir></fontconfig>')
- const vf="scale="+width+":"+height+":flags=neighbor,subtitles=captions.srt:fontsdir=.:force_style='FontName=DejaVu Sans,FontSize=11,Bold=1,Outline=1,Shadow=0,MarginV=39,MarginL=18,MarginR=18,Alignment=2'"
+ const vf="scale="+width+":"+height+":flags=neighbor"+(fs.readFileSync(dir+'/captions.srt','utf8').trim()?",subtitles=captions.srt:fontsdir=.:force_style='FontName=DejaVu Sans,FontSize=11,Bold=1,Outline=1,Shadow=0,MarginV=39,MarginL=18,MarginR=18,Alignment=2'":'')
  const child=spawn(ff,['-v','error','-f','rawvideo','-pix_fmt','rgb24','-s','360x640','-r',String(fps),'-i','-','-f','f32le','-ar','48000','-ac','1','-i','mix.raw','-vf',vf,'-c:v','libx264','-preset',preset,'-threads','2','-crf',String(crf),'-maxrate',kbps+'k','-bufsize',2*kbps+'k','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart','reel.mp4'],{cwd:dir,env:{PATH:process.env.PATH,FONTCONFIG_FILE:dir+'/fonts.conf'},stdio:['pipe','ignore','inherit'],windowsHide:true})
  const finished=new Promise(resolve=>child.once('close',resolve))
  let pipeError
@@ -22,6 +22,13 @@ async function render(story,dir,report=async()=>{},checkpoint){
    for(let f=0;f<shot.duration*fps;f++){
     if(pipeError)throw pipeError
     const pixels=frame(Math.min(shot.duration*24-1,f*24/fps),rgb)
+    if(shot.transition==='fade'){
+     const opacity=Math.min(1,f/(fps*.35),(shot.duration*fps-f)/(fps*.35))
+     if(opacity<1)for(let j=0;j<pixels.length;j++)pixels[j]*=opacity
+    }else if(shot.transition==='wipe'){
+     const x=Math.floor(360*Math.min(1,f/(fps*.45)))
+     if(x<360)for(let y=0;y<640;y++)pixels.fill(0,(y*360+x)*3,(y+1)*360*3)
+    }
     await new Promise((resolve,reject)=>child.stdin.write(pixels,e=>e?reject(e):resolve()))
     frames++
     if(Date.now()-last>=4000){
@@ -37,4 +44,5 @@ async function render(story,dir,report=async()=>{},checkpoint){
  }finally{child.kill();fs.unlinkSync(dir+'/mix.raw')}
 }
 module.exports={render}
+
 
