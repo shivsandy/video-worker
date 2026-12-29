@@ -50,7 +50,7 @@ async function run(job,story,art){
  try{
   dir=fs.mkdtempSync(path.join(os.tmpdir(),'movie-'))
   let pixels=0
-  for(const id of new Set(story.shots.map(s=>s.location))){
+  for(const id of new Set(story.shots.filter(s=>!s.procedural).map(s=>s.location))){
    if(places.includes(id))continue
    const data=Buffer.from(art[id],'base64')
    if(data.length<32||data.toString('ascii',1,4)!=='PNG'||(pixels+=data.readUInt32BE(16)*data.readUInt32BE(20))>16000000)
