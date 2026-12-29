@@ -33,12 +33,18 @@ async function synthesize(voice,text){
  return {audio,words}
 }
 async function narrate(plan){
- const voice=new EdgeTTS({voice:process.env.REEL_VOICE||'en-US-AriaNeural',lang:'en-US',
+ const makeVoice=name=>new EdgeTTS({voice:name||process.env.REEL_VOICE||'en-US-AriaNeural',lang:'en-US',
   outputFormat:'audio-24khz-96kbitrate-mono-mp3',rate:process.env.REEL_VOICE_RATE||'-2%',
   pitch:process.env.REEL_VOICE_PITCH||'+0Hz',timeout:25000,saveSubtitles:true})
+ const voice=makeVoice()
  const script=plan.shots.map(s=>/[.!?]$/.test(s.subtitle)?s.subtitle:s.subtitle+'.').join(' ')
  const deadline=Date.now()+85000
  try{
+  if(plan.shots.some(s=>s.voice)){
+   const parts=[]
+   for(const shot of plan.shots){if(Date.now()>deadline)throw Error('Voice timeout');parts.push(await synthesize(makeVoice(shot.voice),shot.subtitle))}
+   return parts
+  }
   const {words,audio}=await synthesize(voice,script)
   const parts=split(plan.shots,words,audio)
   if(parts)return parts
