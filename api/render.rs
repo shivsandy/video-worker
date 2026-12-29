@@ -16,6 +16,7 @@ struct RenderRequest {
     #[serde(default)] accent: String,
     #[serde(default)] scenes: Vec<Scene>,
     #[serde(default)] narration_url: Option<String>,
+    #[serde(default = "default_style")] style: String,
 }
 
 #[derive(Debug, Deserialize, Clone)]
@@ -60,6 +61,7 @@ fn default_scale() -> f32 { 1.0 }
 fn default_character_name() -> String { "Character".to_owned() }
 fn default_action() -> String { "idle".to_owned() }
 fn default_prop_kind() -> String { "star".to_owned() }
+fn default_style() -> String { "retro".to_owned() }
 
 fn escape_xml(value: &str) -> String { value.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&apos;") }
 fn valid_hex(value: &str) -> bool { value.len() == 7 && value.starts_with('#') && value[1..].chars().all(|c| c.is_ascii_hexdigit()) }
@@ -92,6 +94,25 @@ fn character_svg(character: &Character, width: u32, height: u32, scene_start: u3
     body
 }
 
+fn pixel_character_svg(character: &Character, width: u32, height: u32, scene_start: u32, total: u32) -> String {
+    let x = pct(character.x, width); let y = pct(character.y, height); let scale = character.scale.clamp(0.5, 3.0); let color = if valid_hex(&character.color) { character.color.as_str() } else { "#22d3ee" }; let action = character.action.to_lowercase();
+    let walk = if action == "walk" { "12" } else { "0" }; let walk_other = if action == "walk" { "-12" } else { "0" }; let wave = if action == "wave" { "-28" } else { "0" }; let mouth = if action == "talk" { "0.3s" } else { "2s" };
+    format!(r##"<g shape-rendering="crispEdges" transform="translate({x:.1} {y:.1}) scale({scale:.2})">
+      <ellipse cx="0" cy="92" rx="34" ry="6" fill="#020617" opacity=".5"/>
+      <animateTransform attributeName="transform" type="translate" values="{x:.1} {y:.1};{x:.1} {y2:.1};{x:.1} {y:.1}" begin="{start}s" dur="{total}s" repeatCount="indefinite"/>
+      <rect x="-24" y="-112" width="48" height="12" fill="#facc15"/><rect x="-32" y="-100" width="64" height="36" fill="#ffd6b3"/>
+      <rect x="-32" y="-100" width="10" height="24" fill="#f59e0b"/><rect x="22" y="-100" width="10" height="24" fill="#f59e0b"/>
+      <rect x="-20" y="-88" width="8" height="8" fill="#0f172a"/><rect x="12" y="-88" width="8" height="8" fill="#0f172a"/>
+      <rect x="-8" y="-70" width="16" height="6" fill="#ef4444"><animate attributeName="width" values="16;6;16" begin="{start}s" dur="{mouth}s" repeatCount="indefinite"/></rect>
+      <rect x="-28" y="-62" width="56" height="60" fill="{color}"/><rect x="-20" y="-54" width="40" height="8" fill="#f8fafc" opacity=".65"/>
+      <rect x="-48" y="-54" width="20" height="10" fill="#ffd6b3"><animateTransform attributeName="transform" type="rotate" values="0 -28 -49;{wave} -28 -49;0 -28 -49" begin="{start}s" dur=".8s" repeatCount="indefinite"/></rect>
+      <rect x="28" y="-54" width="20" height="10" fill="#ffd6b3"/>
+      <rect x="-20" y="-2" width="14" height="54" fill="#334155"><animateTransform attributeName="transform" type="rotate" values="0 -13 -2;{walk} -13 -2;0 -13 -2" begin="{start}s" dur=".5s" repeatCount="indefinite"/></rect>
+      <rect x="6" y="-2" width="14" height="54" fill="#334155"><animateTransform attributeName="transform" type="rotate" values="0 13 -2;{walk_other} 13 -2;0 13 -2" begin="{start}s" dur=".5s" repeatCount="indefinite"/></rect>
+      <rect x="-25" y="48" width="24" height="10" fill="#a855f7"/><rect x="8" y="48" width="24" height="10" fill="#a855f7"/>
+    </g>"##, x=x, y=y, y2=y+2.0, scale=scale, color=color, start=scene_start, total=total, mouth=mouth, walk=walk, walk_other=walk_other, wave=wave)
+}
+
 fn prop_svg(prop: &Prop, width: u32, height: u32) -> String {
     let x = pct(prop.x, width); let y = pct(prop.y, height); let color = if valid_hex(&prop.color) { prop.color.as_str() } else { "#5eead4" };
     match prop.kind.to_lowercase().as_str() {
@@ -108,14 +129,14 @@ fn render_svg(request: RenderRequest) -> Result<RenderResponse, String> {
     if scenes.is_empty() { scenes.push(Scene { duration: if request.duration == 0 { 10 } else { request.duration.min(60) }, background: if valid_hex(&request.background) { request.background.clone() } else { default_background() }, subtitle: request.title.clone(), characters: vec![Character { name: "Hero".to_owned(), x: 50.0, y: 68.0, scale: 1.0, color: if valid_hex(&request.accent) { request.accent.clone() } else { default_accent() }, action: "wave".to_owned() }], props: vec![Prop { kind: "cloud".to_owned(), x: 80.0, y: 22.0, color: "#dbeafe".to_owned() }] }); }
     let total: u32 = scenes.iter().map(|scene| scene.duration.max(1)).sum();
     if total > 60 { return Err("total scene duration cannot exceed 60 seconds".to_owned()); }
-    let mut svg = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}"><title>{}</title>"##, escape_xml(&request.title));
+    let mut svg = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}" shape-rendering="crispEdges"><title>{}</title>"##, escape_xml(&request.title));
     let mut start = 0;
     for scene in &scenes {
         let bg = if valid_hex(&scene.background) { scene.background.as_str() } else { "#101827" };
         let end = start + scene.duration.max(1);
         let _ = write!(svg, r##"<g opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.08;.9;1" begin="{start}s" dur="{dur}s" fill="freeze"/><rect width="100%" height="100%" fill="{bg}"/>"##, start=start, dur=total, bg=bg);
         for prop in &scene.props { svg.push_str(&prop_svg(prop, width, height)); }
-        for character in &scene.characters { svg.push_str(&character_svg(character, width, height, start, scene.duration, total)); }
+        for character in &scene.characters { if request.style.to_lowercase() == "retro" { svg.push_str(&pixel_character_svg(character, width, height, start, total)); } else { svg.push_str(&character_svg(character, width, height, start, scene.duration, total)); } }
         if !scene.subtitle.is_empty() { let _ = write!(svg, r##"<rect x="5%" y="86%" width="90%" height="9%" rx="18" fill="#000" opacity=".6"/><text x="50%" y="91.5%" text-anchor="middle" fill="white" font-family="Arial,sans-serif" font-size="{size}px">{subtitle}</text>"##, size=height/28, subtitle=escape_xml(&scene.subtitle)); }
         svg.push_str("</g>"); start = end;
     }

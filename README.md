@@ -1,6 +1,6 @@
 # Video Worker
 
-CPU-only 2D cartoon animation worker for Vercel. It renders lightweight animated SVG scenes from JSON without a GPU or paid video-generation API.
+CPU-only 8-bit retro cartoon animation worker for Vercel. It renders lightweight pixel-art animated SVG scenes from JSON without a GPU or paid video-generation API.
 
 ## Endpoint
 
@@ -42,7 +42,7 @@ Example body:
 }
 ```
 
-Characters support `idle`, `walk`, `talk`, and `wave` actions. Props currently include `cloud`, `tree`, and `star`. The response contains an animated SVG. MP4 encoding and local Piper narration are the next worker extensions; Vercel Functions are limited to request-driven execution and are not persistent workers.
+The default `style` is `retro`; `modern` keeps the smoother vector character renderer. Retro characters support `idle`, `walk`, `talk`, and `wave` actions. Props currently include `cloud`, `tree`, and `star`. The response contains an animated SVG. MP4 encoding and local Piper narration are the next worker extensions; Vercel Functions are limited to request-driven execution and are not persistent workers.
 
 ## Deploy
 
