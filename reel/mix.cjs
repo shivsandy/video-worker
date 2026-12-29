@@ -1,10 +1,8 @@
-const {execFileSync}=require('node:child_process'),fs=require('node:fs')
-const ff=require('@ffmpeg-installer/ffmpeg').path
+const fs=require('node:fs')
+const {narrate,fit}=require('./speech.cjs')
 const rate=48000
 function stamp(s){return new Date(Math.round(s*1000)).toISOString().slice(11,23).replace('.',',')}
-const {EdgeTTS}=require('node-edge-tts')
 async function mix(plan,dir){
- const voice=new EdgeTTS({voice:process.env.REEL_VOICE||'en-US-AriaNeural',lang:'en-US',outputFormat:'audio-24khz-96kbitrate-mono-mp3',rate:process.env.REEL_VOICE_RATE||'-2%',pitch:process.env.REEL_VOICE_PITCH||'+0Hz',timeout:10000,saveSubtitles:true})
  const audio=new Float32Array(rate*plan.duration)
  const captions=[]
  function caption(subtitle,start,length,boundaries=[],tempo=1){
@@ -21,34 +19,16 @@ async function mix(plan,dir){
    j=end
   }
  }
- const voiceDeadline=Date.now()+85000
+ const parts=await narrate(plan)
  for(const [i,shot] of plan.shots.entries()){
-  const wav=dir+'/'+i+'.wav'
-  const mp3=dir+'/'+i+'.mp3'
-  if(!plan.voiceWarning&&Date.now()>voiceDeadline)plan.voiceWarning='Voice service slow. Remaining scenes use captions only.'
-  if(!plan.voiceWarning){
-   try{await voice.ttsPromise(shot.subtitle,mp3)}
-   catch(e){plan.voiceWarning=String(e.message).includes('429')?'Voice service rate limited. Remaining scenes use captions only.':'Voice service unavailable. Remaining scenes use captions only.'}
-  }
-  if(plan.voiceWarning){
+  if(!parts[i]){
    caption(shot.subtitle,shot.start,shot.duration)
    continue
   }
-  const read=tempo=>execFileSync(ff,['-v','error','-i',wav,'-af','atempo='+tempo+',volume=1.1','-ar','48000','-ac','1','-f','f32le','-'],{maxBuffer:32000000})
-  execFileSync(ff,['-v','error','-y','-i',mp3,'-ar','48000','-ac','1',wav],{maxBuffer:32000000})
-  let speech=read(1)
-  const speed=speech.length/4/rate/(shot.duration-.22)
-  if(speed>1.55)throw Error('Shorten narration in scene '+(i+1)+' or increase duration.')
-  const tempo=speed>1?Math.min(1.65,speed*1.025):1
-  if(tempo>1)speech=read(tempo)
-  const len=speech.length/4
-  if(len>rate*(shot.duration-.1))throw Error('Speech exceeds scene '+(i+1))
-  const start=shot.start+.09
+  const {speech,tempo}=fit(parts[i].audio,shot.duration,i)
+  const len=speech.length/4,start=shot.start+.09
   for(let j=0;j<len;j++)audio[Math.round(start*rate)+j]=speech.readFloatLE(j*4)
-  const boundaries=fs.existsSync(mp3+'.json')?JSON.parse(fs.readFileSync(mp3+'.json','utf8')):[]
-  caption(shot.subtitle,start,len/rate,boundaries,tempo)
-  fs.unlinkSync(wav)
-  fs.unlinkSync(mp3)
+  caption(shot.subtitle,start,len/rate,parts[i].words,tempo)
  }
  fs.writeFileSync(dir+'/captions.srt',captions.join('\n\n')+'\n')
  let seed=34,low=0

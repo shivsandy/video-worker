@@ -40,3 +40,14 @@ test('other actions render without battle sprites',()=>{
   assert.equal(scene(shot)(24).length,691200)
  }
 })
+test('one narration is cut between words and rebased per shot',()=>{
+ const {split,fit}=require('../reel/speech.cjs')
+ const audio=Buffer.alloc(48000*4*2)
+ const words=[{start:80,end:680},{start:880,end:950},{start:1050,end:1800}]
+ const shots=[{subtitle:'One two.'},{subtitle:'Three.'}]
+ const clips=split(shots,words,audio)
+ assert.equal(clips[0].audio.length,48000*4)
+ assert.equal(clips[1].words[0].start,50)
+ assert.ok(fit(clips[0].audio,2,0).speech.length)
+ assert.equal(split(shots,words.slice(1),audio),null)
+})
