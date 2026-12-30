@@ -22,5 +22,5 @@ test('private render leases enforce two slots, reclaim expiry and never release 
  await assert.rejects(release(store,a),/Conflict/)
  assert.equal(rows.get(c.path).etag,c.etag)
  await release(store,c);await release(store,b);assert.equal(rows.size,0)
- assert.equal(estimatedBytes(8000,60),maxExport)
+ assert.equal(estimatedBytes(8000,90),maxExport)
 })

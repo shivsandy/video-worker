@@ -6,8 +6,9 @@ function cache(store,stats,blob=require('@vercel/blob')){
  let remaining=8000000
  stats.scene_hits=stats.scene_writes=stats.cache_bytes=0
  return async(shot,w,h,fps)=>{
-  if(!shot.procedural||shot.duration*fps>180)return null
-  const key='frames/v2/'+digest([{...shot,start:0,transition:null},w,h,fps])+'.bin'
+  const frames=Math.round(shot.duration*fps)
+  if(!shot.procedural||frames>180)return null
+  const key='frames/v3/'+digest([{...shot,start:0,transition:null},w,h,fps])+'.bin'
   const limit=3000000
   try{
    const row=await blob.get(key,{...store,useCache:false})
@@ -15,12 +16,12 @@ function cache(store,stats,blob=require('@vercel/blob')){
     const data=Buffer.from(await new Response(row.stream).arrayBuffer())
     let pos=0
     const parts=[]
-    while(pos<data.length&&parts.length<shot.duration*fps){
+    while(pos<data.length&&parts.length<frames){
      const n=data.readUInt32LE(pos);pos+=4
      if(!n||pos+n>data.length)throw Error('Invalid scene')
      parts.push(data.subarray(pos,pos+n));pos+=n
     }
-    if(parts.length!==shot.duration*fps||pos!==data.length)throw Error('Incomplete scene')
+    if(parts.length!==frames||pos!==data.length)throw Error('Incomplete scene')
     stats.scene_hits++
     return {read(i,out){
      try{
@@ -30,6 +31,7 @@ function cache(store,stats,blob=require('@vercel/blob')){
     }}
    }
   }catch{return null}
+  if(!remaining)return null
   let size=0,chunks=[]
   return {
    append(frame){

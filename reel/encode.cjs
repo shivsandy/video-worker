@@ -3,6 +3,7 @@ const ff=require('@ffmpeg-installer/ffmpeg').path
 const {scene}=require('./scene.cjs')
 async function render(story,dir,report=async()=>{},checkpoint,cache){
  const {width,height,fps,preset,crf,kbps}=require('./profiles.cjs').profile(story.quality)
+ const long=story.duration>60
  const fineGrid=story.quality==='cinematic'&&story.shots.every(s=>s.procedural)
  const [w,h]=fineGrid?[540,960]:[360,640]
  await require('./mix.cjs')(story,dir,checkpoint)
@@ -10,11 +11,11 @@ async function render(story,dir,report=async()=>{},checkpoint,cache){
  fs.copyFileSync(require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf'),dir+'/DejaVuSans-Bold.ttf')
  fs.writeFileSync(dir+'/fonts.conf','<fontconfig><dir>'+dir+'</dir><cachedir>'+dir+'</cachedir></fontconfig>')
  const vf="scale="+width+":"+height+":flags=neighbor"+(fs.readFileSync(dir+'/captions.srt','utf8').trim()?",subtitles=captions.srt:fontsdir=.:force_style='FontName=DejaVu Sans,FontSize=11,Bold=1,Outline=1,Shadow=0,MarginV=39,MarginL=18,MarginR=18,Alignment=2'":'')
- const child=spawn(ff,['-v','error','-f','rawvideo','-pix_fmt','rgb24','-s',w+'x'+h,'-r',String(fps),'-i','-','-f','f32le','-ar','48000','-ac','1','-i','mix.raw','-vf',vf,'-c:v','libx264','-preset',preset,'-threads','2','-crf',String(crf),'-maxrate',kbps+'k','-bufsize',2*kbps+'k','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart','reel.mp4'],{cwd:dir,env:{PATH:process.env.PATH,FONTCONFIG_FILE:dir+'/fonts.conf'},stdio:['pipe','ignore','inherit'],windowsHide:true})
+ const child=spawn(ff,['-v','error','-f','rawvideo','-pix_fmt','rgb24','-s',w+'x'+h,'-r',String(fps),'-i','-','-f','f32le','-ar','48000','-ac','1','-i','mix.raw','-vf',vf,'-c:v','libx264','-preset',long?'superfast':preset,'-threads',String(process.env.VERCEL?2:Math.min(4,require('node:os').availableParallelism())),'-crf',String(crf),'-maxrate',kbps+'k','-bufsize',2*kbps+'k','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart','reel.mp4'],{cwd:dir,env:{PATH:process.env.PATH,FONTCONFIG_FILE:dir+'/fonts.conf'},stdio:['pipe','ignore','inherit'],windowsHide:true})
  const finished=new Promise(resolve=>child.once('close',resolve))
  let pipeError
  // Leave headroom for upload and final job persistence before the platform deadline.
- const deadline=setTimeout(()=>{pipeError=Error('Video encoding timed out');child.kill('SIGKILL')},185000)
+ const deadline=setTimeout(()=>{pipeError=Error('Video encoding timed out');child.kill('SIGKILL')},process.env.VERCEL?185000:900000)
  deadline.unref()
  child.on('error',e=>{pipeError=e})
  child.stdin.on('error',e=>{pipeError=e})
@@ -23,11 +24,15 @@ async function render(story,dir,report=async()=>{},checkpoint,cache){
   // Recycle only after the pipe has released its previous frame.
   const rgb=Buffer.allocUnsafe(w*h*3)
   for(const shot of story.shots){
-   const entry=await cache?.(shot,w,h,fps)
+   let entry
    const frame=scene({...shot,fineGrid},dir,level)
    for(let f=0;f<shot.duration*fps;f++){
+    if(cache&&f%120===0){
+     if(entry)await entry.save?.()
+     entry=await cache({...shot,chunk:f,level,duration:Math.min(120,shot.duration*fps-f)/fps,fullDuration:shot.duration},w,h,fps)
+    }
     if(pipeError)throw pipeError
-    const pixels=entry?.read?.(f,rgb)??frame(Math.min(shot.duration*24-1,f*24/fps),rgb)
+    const pixels=entry?.read?.(f%120,rgb)??frame(Math.min(shot.duration*24-1,f*24/fps),rgb)
     entry?.append?.(pixels)
     if(shot.transition==='dissolve'&&previous&&f<fps*.4){
      const weight=f/(fps*.4)
@@ -53,7 +58,7 @@ async function render(story,dir,report=async()=>{},checkpoint,cache){
   child.stdin.end()
   await report(frames)
   if((await finished)!==0||pipeError)throw Error('FFmpeg failed. Check free disk space and subtitle support.')
- }finally{clearTimeout(deadline);child.kill();fs.rmSync(dir+'/mix.raw',{force:true})}
+ }finally{clearTimeout(deadline);child.stdin.destroy();child.kill('SIGKILL');await finished;fs.rmSync(dir+'/mix.raw',{force:true})}
 }
 module.exports={render}
 

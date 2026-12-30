@@ -16,7 +16,7 @@ function timing(prompt,input,preferred){
  const duration=explicit??input.duration??(each&&count?+each[1]*+count[1]:lengths.length&&Object.keys(lengths).length===lengths.length?sum:60)
  if(explicit&&input.duration!=null&&input.duration!==explicit)fail('Prompt and duration disagree. Use the same total seconds.')
  const n=count?+count[1]:lengths.length||Math.min(preferred,Math.floor(duration/2))
- if(!Number.isInteger(duration)||duration<15||duration>60)fail('Use 15–60 seconds for cloud rendering.')
+ if(!Number.isInteger(duration)||duration<15||duration>90)fail('Use 15–90 seconds for cloud rendering.')
  if(!n||n>18||lengths.length>n||n*2>duration)fail('Choose 1–18 scenes with at least two seconds each.')
  if(each)for(let i=0;i<n;i++){
   if(lengths[i]!=null&&lengths[i]!==+each[1])fail('Conflicting scene lengths.')

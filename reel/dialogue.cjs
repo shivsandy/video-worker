@@ -10,7 +10,24 @@ function mouthShape(letter){
 }
 function mouthFrames(text,words,speech,tempo,seconds,speaker){
  const rate=48000,len=speech.length/4,tokens=text.trim().split(/\s+/)
- const starts=tokens.map((_,i)=>words.length===tokens.length&&Number.isFinite(words[i]?.start)?words[i].start/(1000*tempo):len/rate*i/tokens.length)
+ // Estimate word boundaries from cumulative voiced samples when TTS omits timestamps.
+ const weights=tokens.map(w=>Math.max(2,w.length)),total=weights.reduce((a,b)=>a+b,0)
+ const activity=[]
+ let energy=0,weight=0,cursor=0
+ if(words.length!==tokens.length){
+  for(let j=0;j<len;j+=480){
+   let peak=0
+   for(let k=j;k<Math.min(j+480,len);k+=8)peak=Math.max(peak,Math.abs(speech.readFloatLE(k*4)))
+   activity.push(energy+=Math.min(1,peak*20))
+  }
+ }
+ function estimate(i){
+  const goal=weight/total*energy
+  weight+=weights[i]
+  while(cursor<activity.length&&activity[cursor]<=goal)cursor++
+  return energy?cursor*.01:len/rate*i/tokens.length
+ }
+ const starts=tokens.map((_,i)=>words.length===tokens.length&&Number.isFinite(words[i]?.start)?words[i].start/(1000*tempo):estimate(i))
  return Array.from({length:Math.ceil(seconds*24)},(_,f)=>{
   const t=f/24,a=Math.max(0,Math.floor(t*rate)),b=Math.min(len,a+2000)
   let sum=0,n=0;for(let j=a;j<b;j+=16){sum+=Math.abs(speech.readFloatLE(j*4));n++}

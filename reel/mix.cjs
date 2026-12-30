@@ -5,7 +5,7 @@ function stamp(s){return new Date(Math.round(s*1000)).toISOString().slice(11,23)
 async function mix(plan,dir,checkpoint){
  const audio=new Float32Array(rate*plan.duration)
  const captions=[]
- function caption(subtitle,start,length,boundaries=[],tempo=1){
+ function caption(subtitle,start,length,boundaries=[],tempo=1,speaker){
   const words=subtitle.split(' ')
   const timed=boundaries.length===words.length&&boundaries.every((item,i)=>
    Number.isFinite(item.start)&&item.start>=0&&item.start<length*tempo*1000&&
@@ -15,7 +15,7 @@ async function mix(plan,dir,checkpoint){
    const remaining=words.length-j
    const size=Math.ceil(remaining/Math.ceil(remaining/5))
    const end=j+size
-   captions.push([captions.length+1,stamp(at(j))+' --> '+stamp(at(end)),words.slice(j,end).join(' ')].join('\n'))
+   captions.push([captions.length+1,stamp(at(j))+' --> '+stamp(at(end)),(speaker?speaker.toUpperCase()+': ':'')+words.slice(j,end).join(' ')].join('\n'))
    j=end
   }
  }
@@ -33,7 +33,7 @@ async function mix(plan,dir,checkpoint){
   }
   if(!fitted){
    silent.add(line.index+1)
-   if(shot.captions!==false)caption(line.subtitle,line.start,line.duration)
+   if(shot.captions!==false)caption(line.subtitle,line.start,line.duration,[],1,line.speaker)
    continue
   }
   if(parts[i].offline)local.add(line.index+1)
@@ -47,11 +47,12 @@ async function mix(plan,dir,checkpoint){
     if(frame<shot.visemes.length)shot.visemes[frame]=visemes[j]
    }
   }
-  if(shot.captions!==false)caption(line.subtitle,start,len/rate,parts[i].words,tempo)
+  if(shot.captions!==false)caption(line.subtitle,start,len/rate,parts[i].words,tempo,line.speaker)
  }
  plan.voiceWarning=[local.size?'Offline voice in scenes '+[...local].join(', ')+'.':'',
   silent.size?'Captions only or no speech in scenes '+[...silent].join(', ')+'.':''].filter(Boolean).join(' ')||undefined
  fs.writeFileSync(dir+'/captions.srt',captions.join('\n\n')+'\n')
+ const sound=require('./sound.cjs'),gain=sound.duck(audio)
  let seed=34,low=0
  const {sin,PI,exp}=Math
  const tone=(hz,t)=>sin(2*PI*hz*t)
@@ -59,6 +60,7 @@ async function mix(plan,dir,checkpoint){
  const step=calm?.52:.39
  const scale=calm?[0,7,14,15,10,7,3,5,12,10,7,2,5,3,7,10]:[0,4,7,14,9,7,4,2,5,9,12,16,11,7,2,4]
  for(const shot of plan.shots){
+  const ambience=sound.ambience(shot)
   const hits=(shot.procedural?require('./motion.cjs').impactTimes(shot).map(t=>Math.round(t*rate)):require('./battle.cjs').cues(shot).map(frame=>Math.round(frame*rate/24)))
   const task=shot.interaction?.kind
   let impact=-Infinity,index=0
@@ -81,9 +83,10 @@ async function mix(plan,dir,checkpoint){
    const dt=task==='hammer'?(u+3*Math.PI/14)%(2*Math.PI/7):u-shot.duration*.45
    const contact=task==='stir'?low*.19*(1+sin(5*u)):dt>=0&&dt<.25?
     task==='hammer'?(.18*noise+.14*tone(760,dt))*exp(-27*dt):task==='crack'?.26*noise*exp(-45*dt):0:0
-   audio[j]=Math.tanh(audio[j]+(music+fx+strike+contact)*Math.min(1,t*3,(plan.duration-t)*2))
+   audio[j]=Math.tanh(audio[j]+(music*gain[Math.floor(j/480)]+fx+strike+contact+ambience(u,noise,low))*Math.min(1,t*3,(plan.duration-t)*2))
   }
  }
+ sound.normalize(audio,.10,.88)
  fs.writeFileSync(dir+'/mix.raw',Buffer.from(audio.buffer,0,audio.byteLength))
 }
 module.exports=mix

@@ -39,12 +39,21 @@ function offline(text,voice){
  const m=require('mespeak')
  if(!m.isConfigLoaded())m.loadConfig(require('mespeak/src/mespeak_config.json'))
  if(!m.getDefaultVoice())m.loadVoice(require('mespeak/voices/en/en-us.json'))
- const wav=m.speak(text,{rawdata:'buffer',speed:175,pitch:voice==='en-US-GuyNeural'?35:voice==='en-US-JennyNeural'?65:50})
+ const wav=m.speak(text,{rawdata:'buffer',speed:175,pitch:voice==='en-US-GuyNeural'?35:voice==='en-US-JennyNeural'?65:voice==='en-US-DavisNeural'?43:50})
  if(!wav?.length)throw Error('No offline speech')
  const audio=execFileSync(ff,['-v','error','-i','pipe:0',...pcm,'pipe:1'],{input:wav,maxBuffer:32000000,windowsHide:true})
  return {audio,words:[],offline:true}
 }
 async function narrate(plan,checkpoint,Voice=EdgeTTS){
+ if(!process.env.VERCEL&&(process.env.PIPER_BIN||process.env.REEL_OFFLINE==='1')){
+  return plan.shots.map(s=>{
+   try{
+    const wav=require('./piper.cjs')(s.subtitle,s.voice)
+    if(wav)return {audio:execFileSync(ff,['-v','error','-i','pipe:0',...pcm,'pipe:1'],{input:wav,maxBuffer:32000000}),words:[],offline:true}
+   }catch{console.warn('Piper unavailable, using bundled voice')}
+   return offline(s.subtitle,s.voice)
+  })
+ }
  const {digest}=require('./jobs.cjs')
  const deadline=Date.now()+85000
  const requests=new Map()
@@ -101,9 +110,10 @@ function fit(audio,seconds,index){
  const speed=audio.length/4/rate/(seconds-.22)
  if(speed>1.55)throw Error('Shorten narration in scene '+(index+1)+' or increase duration.')
  const tempo=speed>1?Math.min(1.65,speed*1.025):1
- const speech=execFileSync(ff,['-v','error',...pcm,'-i','pipe:0','-af','atempo='+tempo+',volume=1.1',...pcm,'pipe:1'],
+ const speech=tempo===1?Buffer.from(audio):execFileSync(ff,['-v','error',...pcm,'-i','pipe:0','-af','atempo='+tempo+',volume=1.1',...pcm,'pipe:1'],
   {input:audio,maxBuffer:32000000,windowsHide:true})
  if(speech.length/4>rate*(seconds-.1))throw Error('Speech exceeds scene '+(index+1))
+ require('./sound.cjs').normalize(new Float32Array(speech.buffer,speech.byteOffset,speech.length/4),.14,.82)
  return {speech,tempo}
 }
 module.exports={split,narrate,fit}

@@ -3,7 +3,7 @@ const places=['commission','foundation','marble','dome','inlay','taj','forest','
 const battle=['standoff','dash','clash','transform','finisher']
 const other=['walk','run','discover','landscape']
 const {actions:proceduralActions,attacks}=require('./motion.cjs')
-const voices=['en-US-AriaNeural','en-US-GuyNeural','en-US-JennyNeural']
+const voices=['en-US-AriaNeural','en-US-GuyNeural','en-US-JennyNeural','en-US-DavisNeural']
 const emotions=['neutral','happy','sad','angry','fear','surprised']
 const locations=[
  [/taj mahal|agra/i,'taj'],[/castle|fortress|bridge|citadel/i,'castle'],[/cave|lava|volcan/i,'cave'],
@@ -31,7 +31,7 @@ function plan(story,art={}){
  const prompt=story.prompt??''
  check(typeof prompt==='string'&&prompt.length<=4000,'Use a story under 4000 characters.')
  const duration=story.duration??60
- check(Number.isInteger(duration)&&duration>=15&&duration<=60,'Use a duration from 15 to 60 whole seconds.')
+ check(Number.isInteger(duration)&&duration>=15&&duration<=90,'Use a duration from 15 to 90 whole seconds.')
  let scenes=story.shots
  if(scenes==null){
   const lines=prompt.split(/\n+|(?<=[.!?])\s+/).map(s=>s.trim()).filter(Boolean)
@@ -103,7 +103,7 @@ function plan(story,art={}){
    const effects=s.effects??[]
    check(Array.isArray(effects)&&effects.length<=4&&effects.every(e=>['rain','fire','lightning','smoke','snow','sparks','leaves','fog'].includes(e)),label+'unsupported effects.')
    check(s.speaker==null||ids.includes(s.speaker),label+'speaker must be in the scene.')
-   check(s.voice==null||['en-US-AriaNeural','en-US-GuyNeural','en-US-JennyNeural'].includes(s.voice),label+'unsupported voice.')
+   check(s.voice==null||['en-US-AriaNeural','en-US-GuyNeural','en-US-JennyNeural','en-US-DavisNeural'].includes(s.voice),label+'unsupported voice.')
    check(s.expression==null||emotions.includes(s.expression),label+'unsupported expression.')
    check(s.lighting==null||['day','dusk','night','fire'].includes(s.lighting),label+'unsupported lighting.')
    const members=ids.map(id=>cast.find(ch=>ch.id===id))
@@ -115,7 +115,7 @@ function plan(story,art={}){
      check(typeof d.text==='string'&&d.text.trim()&&d.text.length<=600&&!/[{}\\<>\x00-\x1f]/.test(d.text)&&d.text.trim().split(/\s+/).length<=3*d.duration,label+'invalid dialogue text or timing.')
      check(d.voice==null||voices.includes(d.voice),label+'unsupported dialogue voice.')
      end=d.at+d.duration
-     return {speaker:d.speaker,at:d.at,duration:d.duration,text:d.text.trim(),voice:d.voice||members.find(c=>c.id===d.speaker)?.voice}
+     return {speaker:d.speaker,at:d.at,duration:d.duration,text:d.text.trim(),voice:d.voice||members.find(c=>c.id===d.speaker)?.voice||voices[cast.findIndex(c=>c.id===d.speaker)]}
     })
    }
    if(s.moves!=null){
@@ -148,7 +148,7 @@ function plan(story,art={}){
      return {actor:k.actor,time:k.time,angles:k.angles}
     })
    }
-   Object.assign(extra,{expression:s.expression,lighting:s.lighting,procedural:true,cast:ids.map(id=>cast.find(ch=>ch.id===id)),explicitCast:s.characters!=null,effects,speaker:s.speaker,voice:s.voice||members.find(c=>c.id===s.speaker)?.voice})
+   Object.assign(extra,{expression:s.expression,lighting:s.lighting,procedural:true,cast:ids.map(id=>cast.find(ch=>ch.id===id)),explicitCast:s.characters!=null,effects,speaker:s.speaker,voice:s.voice||members.find(c=>c.id===s.speaker)?.voice||voices[cast.findIndex(c=>c.id===s.speaker)]})
   }
   return {start,duration:len,location,subtitle,camera,action,...extra}
  })
