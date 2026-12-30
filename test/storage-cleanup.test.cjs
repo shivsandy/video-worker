@@ -32,3 +32,15 @@ test('cleanup preview is read-only and removes only stale managed objects with m
  rows[0].etag='changed'
  await assert.rejects(cleanup({},read,true,preview.cleanup_token),/Preview again/)
 })
+test('three hour cutoff, conditional removal and scheduling',async()=>{
+ const {lifetime,schedule,sweep}=require('../reel/retention.cjs')
+ assert.equal(lifetime,10800000)
+ const now=Date.now(),id='11111111-1111-1111-1111-111111111111',key='f'.repeat(64)
+ const paths=['jobs/'+id+'.json','reels/'+id+'-'+id+'.mp4','reels/'+id+'.srt','frames/v3/'+key+'.bin','speech/v2/'+key+'.json']
+ const rows=[...paths,'foreign/x','leases/render-0.json'].map(pathname=>({pathname,uploadedAt:new Date(now-lifetime),etag:'old'}))
+ rows.push({...rows[0],uploadedAt:new Date(now-lifetime+1),etag:'new'})
+ const removed=[]
+ await sweep({},now-lifetime,{list:async()=>({blobs:rows}),del:async(path,o)=>{assert.equal(o.ifMatch,'old');removed.push(path)}})
+ assert.deepEqual(removed,paths)
+ await schedule(Date.now()+lifetime,async(topic,payload,options)=>{assert.equal(topic,'reel-expiry');assert.equal(options.delaySeconds,10800)})
+})

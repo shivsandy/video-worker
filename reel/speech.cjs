@@ -1,6 +1,7 @@
 const {execFileSync}=require('node:child_process')
 const ff=require('@ffmpeg-installer/ffmpeg').path
 const {EdgeTTS}=require('node-edge-tts')
+const {profiles}=require('./voices.cjs')
 const rate=48000
 const pcm=['-ar',String(rate),'-ac','1','-f','f32le']
 function split(shots,words,bytes){
@@ -39,7 +40,8 @@ function offline(text,voice){
  const m=require('mespeak')
  if(!m.isConfigLoaded())m.loadConfig(require('mespeak/src/mespeak_config.json'))
  if(!m.getDefaultVoice())m.loadVoice(require('mespeak/voices/en/en-us.json'))
- const wav=m.speak(text,{rawdata:'buffer',speed:175,pitch:voice==='en-US-GuyNeural'?35:voice==='en-US-JennyNeural'?65:voice==='en-US-DavisNeural'?43:50})
+ const {variant,speed,pitch}=profiles[voice]||profiles['en-US-AriaNeural']
+ const wav=m.speak(text,{rawdata:'buffer',speed,pitch,variant})
  if(!wav?.length)throw Error('No offline speech')
  const audio=execFileSync(ff,['-v','error','-i','pipe:0',...pcm,'pipe:1'],{input:wav,maxBuffer:32000000,windowsHide:true})
  return {audio,words:[],offline:true}
@@ -61,7 +63,7 @@ async function narrate(plan,checkpoint,Voice=EdgeTTS){
  function synthesize(name,text,legacy){
   const settings={voice:name||process.env.REEL_VOICE||'en-US-AriaNeural',lang:'en-US',
    outputFormat:'audio-24khz-96kbitrate-mono-mp3',rate:process.env.REEL_VOICE_RATE||'-2%',
-   pitch:process.env.REEL_VOICE_PITCH||'+0Hz',timeout:25000,saveSubtitles:true}
+   pitch:profiles[name]?.shift||process.env.REEL_VOICE_PITCH||'+0Hz',timeout:25000,saveSubtitles:true}
   const key=digest([settings,text])
   if(!requests.has(key)){
    const load=async()=>{

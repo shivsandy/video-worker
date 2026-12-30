@@ -71,3 +71,16 @@ test('private usage pagination, safe history and conditional deletion',async t=>
  assert.equal(deleted[1][0],path)
  assert.equal(deleted[1][1].ifMatch,'rev1')
 })
+test('four roles keep distinct male and female voices for the same sentence',async t=>{
+ const {inspect}=require('../reel/story.cjs')
+ const board=inspect('plan_pixel_story',{prompt:'Mother: The light is on.\nFather: The light is on.\nSister: The light is on.\nBrother: The light is on.',duration:20}).storyboard
+ const cast=board.characters
+ assert.deepEqual(cast.map(c=>c.voice),['Jenny','Guy','Aria','Davis'].map(v=>'en-US-'+v+'Neural'))
+ const shots=require('../reel/plan.cjs').plan({...board,shots:board.scenes}).shots
+ assert.deepEqual(shots.map(s=>s.voice),cast.map(c=>c.voice))
+ const env=process.env
+ process.env={...env,REEL_OFFLINE:'1',PIPER_BIN:'',VERCEL:''}
+ t.after(()=>{process.env=env})
+ const parts=await narrate({shots})
+ assert.equal(new Set(parts.map(p=>require('node:crypto').createHash('sha256').update(p.audio).digest('hex'))).size,4)
+})

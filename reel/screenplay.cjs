@@ -44,7 +44,7 @@ function compile(input,locations,warnings){
  const ids=names&&!has(/spider.man|wolverine|batman|superman/i)?names.slice(1).map(x=>x.toLowerCase()):['ember','quill']
  const cast=structuredClone(input.characters||[])
  if(!Array.isArray(cast))fail('Use a character array.')
- for(let i=cast.length;i<(solar?1:2);i++)cast.push({...characters[i?1:2],id:solar?'guide':ids[i],outfit:i?'#308997':'#ae463e',hairstyle:i?'long':'spiky'})
+ for(let i=cast.length;i<(solar?1:2);i++)cast.push({...characters[i?1:2],voice:undefined,id:solar?'guide':ids[i],outfit:i?'#308997':'#ae463e',hairstyle:i?'long':'spiky'})
  if(combat)cast.forEach((c,i)=>{if(c&&!c.style)c.style=i?'swift':'power'})
  const [a,b]=cast.map(c=>c.id)
  const location=solar?'space':locations.find(l=>new RegExp('\\b'+l+'\\b','i').test(p))||(combat?'city':'street')

@@ -4,6 +4,7 @@
     "@ffmpeg-installer/ffmpeg": "1.1.0",
     "@vercel/blob": "3.0.1",
     "@vercel/functions": "4.0.9",
+    "@vercel/queue": "0.12.1",
     "dejavu-fonts-ttf": "2.37.3",
     "mespeak": "2.0.2",
     "node-edge-tts": "1.2.12",
@@ -11,5 +12,10 @@
   },
   "devDependencies": {
     "@ffprobe-installer/ffprobe": "2.1.2"
+  },
+  "overrides": {
+    "@vercel/queue": {
+      "minimatch": "11.0.31"
+    }
   }
 }

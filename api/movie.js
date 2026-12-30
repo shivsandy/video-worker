@@ -5,6 +5,7 @@ const {waitUntil}=require('@vercel/functions')
 const {render}=require('../reel/encode.cjs')
 const {plan,places,InputError}=require('../reel/plan.cjs')
 
+const {lifetime,schedule}=require('../reel/retention.cjs')
 const {profile}=require('../reel/profiles.cjs')
 const {usage,history,remove,cleanup,mediaPath,jobPath}=require('../reel/storage.cjs')
 const {randomUUID,timingSafeEqual,createHash}=require('node:crypto')
@@ -18,10 +19,10 @@ function store(){
  return {storeId,access:'private'}
 }
 const upload=(pathname,body,contentType,ttlDays)=>put(pathname,body,{
- ...store(),contentType,ttlDays,addRandomSuffix:false,allowOverwrite:false
+ ...store(),contentType,ttlDays,cacheControlMaxAge:60,addRandomSuffix:false,allowOverwrite:false
 })
 const writeJob=(job,allowOverwrite=true,ifMatch)=>put(jobPath(job.job_id),JSON.stringify(job),{
- ...store(),contentType:'application/json',ttlDays:job.status==='done'?30:7,addRandomSuffix:false,allowOverwrite,ifMatch
+ ...store(),contentType:'application/json',ttlDays:1,addRandomSuffix:false,allowOverwrite,ifMatch
 })
 async function readJson(pathname){
  const record=await get(pathname,{...store(),useCache:false})
@@ -137,16 +138,18 @@ async function run(job,story,art,etag){
   await update({stage:'uploading',progress:95})
   const prefix=mediaPath(job)
   const {days}=profile(job.quality)
-  const expires_at=Date.now()+days*86400000
   await upload(prefix+'.mp4',fs.createReadStream(path.join(dir,'reel.mp4')),'video/mp4',days)
   uploaded=prefix+'.mp4'
   await upload(prefix+'.srt',fs.readFileSync(path.join(dir,'captions.srt')),'application/x-subrip',days)
   timings.upload_ms=Date.now()-encoded
+  const expires_at=Date.now()+lifetime
+  if(process.env.VERCEL==="1")await schedule(expires_at+2000)
   result={...job,status:'done',stage:'done',progress:100,render_ms:Date.now()-(job.started||job.created),queue_ms:(job.started||job.created)-job.created,format:'mp4',expires_at,timings,warning:story.voiceWarning,
    bytes:fs.statSync(path.join(dir,'reel.mp4')).size}
  }catch(e){
   if(uploaded)try{await del([uploaded,uploaded.replace(/\.mp4$/,'.srt')],store())}catch{console.warn('Partial upload expires automatically',job.job_id)}
   console.error('Render failed',job.job_id,e.code||e.name)
+  if(process.env.VERCEL==='1')await schedule(Date.now()+lifetime).catch(()=>console.warn('Expiry queue unavailable'))
   result={...job,status:'failed',...problem(e),estimated_remaining_seconds:null}
   if(!job.input)result.retryable=false
  }finally{if(dir)fs.rmSync(dir,{recursive:true,force:true})}
@@ -237,6 +240,11 @@ module.exports=async(req,res)=>{
   const kinds=[body.operation,body.job_id!==undefined&&!['delete','cancel','resume'].includes(body.operation)?body.job_id:undefined,body.retry_job_id,body.story].filter(v=>v!==undefined)
   if(kinds.length!==1)throw new InputError('Choose exactly one render, lookup, retry or storage operation.')
   if(['plan_pixel_story','validate_storyboard','estimate_render_cost','list_pixel_assets','preview_scene'].includes(body.operation))return res.status(200).json(require('../reel/story.cjs').inspect(body.operation,body.input))
+  if(body.operation==='retire_legacy'){
+   if(body.confirm!==true)throw new InputError('Explicit migration confirmation required')
+   const receipt=await require('@vercel/queue').send('reel-expiry',{at:Date.now(),legacy:true},{delaySeconds:5,retentionSeconds:3600})
+   return res.status(200).json({status:'scheduled',accepted:!!receipt.messageId})
+  }
   if(body.operation==='usage')return res.status(200).json(await usage(store()))
   if(body.operation==='cleanup_preview')return res.status(200).json(await cleanup(store(),readJson,false))
   if(body.operation==='cleanup'){if(body.confirm!==true)throw new InputError('Confirm cleanup after preview.');return res.status(200).json(await cleanup(store(),readJson,true,body.cleanup_token))}

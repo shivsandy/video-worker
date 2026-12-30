@@ -36,5 +36,5 @@ function drawProps(b,shot,t,rect,held=false){
   }
  }
 }
-const characters=['chef','guide','builder','traveler'].map((id,i)=>({id,accessory:['apron','cap','vest','scarf'][i],build:['stocky','slim','athletic','slim'][i],hairstyle:i%2?'long':'short',outfit:['#e6ded3','#167970','#ba6636','#395285'][i],voice:i%2?'en-US-JennyNeural':'en-US-GuyNeural'}))
+const characters=['chef','guide','builder','traveler'].map((id,i)=>({id,accessory:['apron','cap','vest','scarf'][i],build:['stocky','slim','athletic','slim'][i],hairstyle:i%2?'long':'short',outfit:['#e6ded3','#167970','#ba6636','#395285'][i],voice:require('./voices.cjs').voices[i]}))
 module.exports={props,characters,drawProps}

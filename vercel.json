@@ -16,6 +16,15 @@
     },
     "api/render-download.js": {
       "maxDuration": 60
+    },
+    "api/expire.js": {
+      "maxDuration": 120,
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "reel-expiry"
+        }
+      ]
     }
   }
 }

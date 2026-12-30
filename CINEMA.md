@@ -1,6 +1,6 @@
 # Exporting 15–90 second reels
 
-In Studio, choose Custom animated cast and draft scenes. Edit timeline and voices to assign Aria, Guy, Jenny or Davis. A voice set directly on a line takes precedence. Validate and estimate, then generate. Auto prefers standard for long clips when storage allows. Checkpointing is optional. Completed procedural chunks of up to 120 frames can be reused for one day within an 8 MB write budget. A retry still encodes the MP4 from the beginning. Reopen a job to renew download links.
+In Studio, choose Custom animated cast and draft scenes. Edit timeline and voices to assign Aria, Guy, Jenny or Davis. A voice set directly on a line takes precedence. Validate and estimate, then generate. Auto prefers standard for long clips when storage allows. Checkpointing is optional. Completed procedural chunks of up to 120 frames can be reused for up to three hours within an 8 MB write budget. A retry still encodes the MP4 from the beginning. Reopen a job to renew download links within three hours. Download before expiry. Guy and Davis are male voices. Jenny and Aria are female voices.
 
 ## Local CPU export
 

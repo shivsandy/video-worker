@@ -3,7 +3,7 @@ const places=['commission','foundation','marble','dome','inlay','taj','forest','
 const battle=['standoff','dash','clash','transform','finisher']
 const other=['walk','run','discover','landscape']
 const {actions:proceduralActions,attacks}=require('./motion.cjs')
-const voices=['en-US-AriaNeural','en-US-GuyNeural','en-US-JennyNeural','en-US-DavisNeural']
+const {voices,assign}=require('./voices.cjs')
 const emotions=['neutral','happy','sad','angry','fear','surprised']
 const locations=[
  [/taj mahal|agra/i,'taj'],[/castle|fortress|bridge|citadel/i,'castle'],[/cave|lava|volcan/i,'cave'],
@@ -41,7 +41,7 @@ function plan(story,art={}){
  check(scenes.every(s=>s&&typeof s==='object'&&(s.subtitle==null||typeof s.subtitle==='string')),'Scenes must be objects with optional plain subtitle text.')
  check(story.mode==null||['battle','reel','procedural'].includes(story.mode),'Select reel, battle or procedural mode.')
  const procedural=story.mode==='procedural'
- const cast=story.characters??[]
+ let cast=story.characters??[]
  if(procedural){
   check(Array.isArray(cast)&&cast.length<=4,'Use at most four characters.')
   const ids=new Set()
@@ -53,9 +53,11 @@ function plan(story,art={}){
    check(ch.accessory==null||accessories.includes(ch.accessory),'Invalid accessory.')
    check(ch.build==null||['slim','athletic','stocky'].includes(ch.build),'Unsupported character build.')
    check(ch.hairstyle==null||['short','spiky','long'].includes(ch.hairstyle),'Unsupported hairstyle.')
+   check(ch.gender==null||['male','female'].includes(ch.gender),'Invalid voice gender.')
    check(ch.voice==null||voices.includes(ch.voice),'Unsupported character voice.')
    for(const key of ['skin','hair','outfit','eyes'])check(ch[key]==null||typeof ch[key]==='string'&&/^#[0-9a-f]{6}$/i.test(ch[key]),'Character colors must be #RRGGBB.')
   }
+  cast=assign(cast)
  }
  const combat=story.mode==='battle'||(story.mode==null&&(scenes.some(s=>battle.includes(s.action))||/demon|battle|duel|rampage|sword fight/i.test(prompt)))
  const timed=scenes.some(s=>s.duration!=null)
@@ -103,7 +105,7 @@ function plan(story,art={}){
    const effects=s.effects??[]
    check(Array.isArray(effects)&&effects.length<=4&&effects.every(e=>['rain','fire','lightning','smoke','snow','sparks','leaves','fog'].includes(e)),label+'unsupported effects.')
    check(s.speaker==null||ids.includes(s.speaker),label+'speaker must be in the scene.')
-   check(s.voice==null||['en-US-AriaNeural','en-US-GuyNeural','en-US-JennyNeural','en-US-DavisNeural'].includes(s.voice),label+'unsupported voice.')
+   check(s.voice==null||voices.includes(s.voice),label+'unsupported voice.')
    check(s.expression==null||emotions.includes(s.expression),label+'unsupported expression.')
    check(s.lighting==null||['day','dusk','night','fire'].includes(s.lighting),label+'unsupported lighting.')
    const members=ids.map(id=>cast.find(ch=>ch.id===id))
@@ -115,7 +117,7 @@ function plan(story,art={}){
      check(typeof d.text==='string'&&d.text.trim()&&d.text.length<=600&&!/[{}\\<>\x00-\x1f]/.test(d.text)&&d.text.trim().split(/\s+/).length<=3*d.duration,label+'invalid dialogue text or timing.')
      check(d.voice==null||voices.includes(d.voice),label+'unsupported dialogue voice.')
      end=d.at+d.duration
-     return {speaker:d.speaker,at:d.at,duration:d.duration,text:d.text.trim(),voice:d.voice||members.find(c=>c.id===d.speaker)?.voice||voices[cast.findIndex(c=>c.id===d.speaker)]}
+     return {speaker:d.speaker,at:d.at,duration:d.duration,text:d.text.trim(),voice:d.voice||members.find(c=>c.id===d.speaker)?.voice}
     })
    }
    if(s.moves!=null){
@@ -148,7 +150,7 @@ function plan(story,art={}){
      return {actor:k.actor,time:k.time,angles:k.angles}
     })
    }
-   Object.assign(extra,{expression:s.expression,lighting:s.lighting,procedural:true,cast:ids.map(id=>cast.find(ch=>ch.id===id)),explicitCast:s.characters!=null,effects,speaker:s.speaker,voice:s.voice||members.find(c=>c.id===s.speaker)?.voice||voices[cast.findIndex(c=>c.id===s.speaker)]})
+   Object.assign(extra,{expression:s.expression,lighting:s.lighting,procedural:true,cast:ids.map(id=>cast.find(ch=>ch.id===id)),explicitCast:s.characters!=null,effects,speaker:s.speaker,voice:s.voice||members.find(c=>c.id===s.speaker)?.voice})
   }
   return {start,duration:len,location,subtitle,camera,action,...extra}
  })

@@ -40,7 +40,7 @@ function draft(input,warnings){
   const name=line.match(/^([a-z][a-z -]{0,25}):\s*/i)?.[1]?.toLowerCase().replace(/ +/g,'-')
   if(name&&!names.has(name)){
    names.set(name,name)
-   if(!cast.some(c=>c?.id===name))cast.push({...characters[cast.length%4],id:name})
+   if(!cast.some(c=>c?.id===name))cast.push({...characters[cast.length%4],id:name,gender:require('./voices.cjs').role(name),voice:undefined})
   }
  }
  if(!cast.length&&!taj)cast.push(characters[cake?0:/builder|hammer/i.test(prompt)?2:3])
@@ -92,6 +92,6 @@ function inspect(operation,input={}){
   for(let i=0,j=0;i<rgb.length;i+=3,j+=4){png.data[j]=rgb[i];png.data[j+1]=rgb[i+1];png.data[j+2]=rgb[i+2];png.data[j+3]=255}
   return {scene_index:index,at,png:PNG.sync.write(png).toString('base64')}
  }
- return {valid:true,warnings,estimate,direction:board.direction,storyboard:{prompt:board.prompt,mode:story.mode,duration:story.duration,quality,characters:board.characters||[],scenes:board.scenes||story.shots.map(({duration,location,action,camera,subtitle})=>({duration,location,action,camera,subtitle}))}}
+ return {valid:true,warnings,estimate,direction:board.direction,storyboard:{prompt:board.prompt,mode:story.mode,duration:story.duration,quality,characters:require('./voices.cjs').assign(board.characters||[]),scenes:board.scenes||story.shots.map(({duration,location,action,camera,subtitle})=>({duration,location,action,camera,subtitle}))}}
 }
 module.exports={inspect}
