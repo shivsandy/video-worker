@@ -151,6 +151,7 @@ function scene(shot){
   const out=output||Buffer.allocUnsafe(b.length)
   const z=shot.camera==='close'?1.42:shot.camera==='push'?1+.16*u:shot.camera==='pull'?1+.16*(1-u):shot.camera==='track'?1.16:1
   const focal=shot.camera==='track'&&people.length?people.reduce((sum,p)=>sum+p.x,0)/people.length:180,shake=delta<.12?Math.sin(t*130)*3:0
+  if(z===1&&focal===180&&pan===0&&shake===0){b.copy(out);return out}
   for(let x=0;x<W;x++)cols[x]=3*clamp(Math.floor(focal+(x-180)/z+pan*.35+shake),0,W-1)
   for(let y=0;y<H;y++){const row=clamp(Math.floor(440+(y-440)/z),0,H-1)*W*3;for(let x=0;x<W;x++){const src=row+cols[x],dst=(y*W+x)*3;out[dst]=b[src];out[dst+1]=b[src+1];out[dst+2]=b[src+2]}}
   return out

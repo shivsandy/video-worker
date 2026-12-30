@@ -14,17 +14,20 @@ test('old records, timeouts and actual frame progress',()=>{
 })
 
 test('worker claims only once, separates reads and retries, resumes speech after failure',async t=>{
- const blobs=new Map(),tasks=[]
+ const blobs=new Map(),etags=new Map(),tasks=[]
+ let revision=0
  let renders=0,voices=0
  const mock={
   list:async()=>({blobs:[],hasMore:false}),
   put:async(k,v,opts)=>{
    assert.equal(opts.access,'private')
-   if(!opts.allowOverwrite&&blobs.has(k))throw Error('Blob exists')
+   if(opts.ifMatch&&etags.get(k)!==opts.ifMatch)throw Error('Precondition failed')
+   if(!opts.allowOverwrite&&!opts.ifMatch&&blobs.has(k))throw Error('Blob exists')
    if(typeof v!=='string')for await(const chunk of v){}
-   blobs.set(k,v)
+   blobs.set(k,v);const etag=String(++revision);etags.set(k,etag);return {etag}
   },
-  get:async k=>blobs.has(k)?{stream:blobs.get(k)}:null,
+  get:async k=>blobs.has(k)?{stream:blobs.get(k),blob:{etag:etags.get(k)}}:null,
+  del:async(k,o)=>{if(o.ifMatch&&etags.get(k)!==o.ifMatch)throw Error('Precondition failed');blobs.delete(k);etags.delete(k)},
   issueSignedToken:async()=>'',presignUrl:async()=>({presignedUrl:'https://example.test/?signed'})
  }
  const env=process.env
@@ -49,6 +52,8 @@ test('worker claims only once, separates reads and retries, resumes speech after
  }
  const create={story:{duration:15,prompt:'Walk through the forest.'},async:true,request_id:'one'}
  assert.equal((await call(create,'wrong')).error_code,'UNAUTHORIZED')
+ assert.equal((await call({...create,job_id:'ambiguous'})).error_code,'INVALID_INPUT')
+ assert.equal((await call([])).error_code,'INVALID_INPUT')
  const [a,b]=await Promise.all([call(create),call(create)])
  assert.equal(a.job_id,b.job_id)
  assert.equal(a.input,undefined)
@@ -68,5 +73,6 @@ test('worker claims only once, separates reads and retries, resumes speech after
  assert.equal(done.input,undefined)
  assert.equal(voices,1)
  assert.equal(renders,2)
+ assert.equal([...blobs.keys()].filter(k=>k.startsWith('leases/')).length,0)
  assert.equal((await call({retry_job_id:c.job_id})).error_code,'INVALID_INPUT')
 })

@@ -11,6 +11,9 @@ async function render(story,dir,report=async()=>{},checkpoint){
  const child=spawn(ff,['-v','error','-f','rawvideo','-pix_fmt','rgb24','-s','360x640','-r',String(fps),'-i','-','-f','f32le','-ar','48000','-ac','1','-i','mix.raw','-vf',vf,'-c:v','libx264','-preset',preset,'-threads','2','-crf',String(crf),'-maxrate',kbps+'k','-bufsize',2*kbps+'k','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart','reel.mp4'],{cwd:dir,env:{PATH:process.env.PATH,FONTCONFIG_FILE:dir+'/fonts.conf'},stdio:['pipe','ignore','inherit'],windowsHide:true})
  const finished=new Promise(resolve=>child.once('close',resolve))
  let pipeError
+ // Leave headroom for upload and final job persistence before the platform deadline.
+ const deadline=setTimeout(()=>{pipeError=Error('Video encoding timed out');child.kill('SIGKILL')},185000)
+ deadline.unref()
  child.on('error',e=>{pipeError=e})
  child.stdin.on('error',e=>{pipeError=e})
  try{
@@ -41,7 +44,7 @@ async function render(story,dir,report=async()=>{},checkpoint){
   child.stdin.end()
   await report(frames)
   if((await finished)!==0||pipeError)throw Error('FFmpeg failed. Check free disk space and subtitle support.')
- }finally{child.kill();fs.unlinkSync(dir+'/mix.raw')}
+ }finally{clearTimeout(deadline);child.kill();fs.rmSync(dir+'/mix.raw',{force:true})}
 }
 module.exports={render}
 

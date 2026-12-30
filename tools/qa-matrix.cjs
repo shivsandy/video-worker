@@ -1,0 +1,60 @@
+// No real Blob writes or remote voice requests. Runs the HTTP handler and actual FFmpeg.
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict')
+const {execFileSync}=require('node:child_process'),Module=require('node:module')
+const {profile}=require('../reel/profiles.cjs'),fixtures=require('./qa-fixtures.cjs')
+const rows=new Map(),load=Module._load,tasks=[]
+let revision=0
+const mock={
+ list:async({prefix=''})=>({blobs:[...rows].filter(([k])=>k.startsWith(prefix)).map(([pathname,v])=>({pathname,size:v.data.length,uploadedAt:new Date()})),hasMore:false}),
+ get:async k=>rows.has(k)?{stream:rows.get(k).data,blob:{etag:rows.get(k).etag}}:null,
+ put:async(k,v,o)=>{assert.equal(o.access,'private');if(o.ifMatch&&rows.get(k)?.etag!==o.ifMatch)throw Error('Precondition failed');if(rows.has(k)&&!o.allowOverwrite&&!o.ifMatch)throw Error('Taken')
+  if(typeof v!=='string'&&!Buffer.isBuffer(v)){const chunks=[];for await(const chunk of v)chunks.push(chunk);v=Buffer.concat(chunks)}
+  const etag=String(++revision);rows.set(k,{data:Buffer.from(v),days:o.ttlDays,etag});return {etag}},
+ del:async(keys,o)=>{for(const k of [keys].flat()){if(o?.ifMatch&&rows.get(k)?.etag!==o.ifMatch)throw Error('Precondition failed');rows.delete(k)}},
+ issueSignedToken:async()=>'',presignUrl:async()=>({presignedUrl:'https://example.test/?qa'})
+}
+Module._load=function(n,...a){
+ if(n==='@vercel/blob')return mock
+ if(n==='@vercel/functions')return {waitUntil:p=>tasks.push(p)}
+ if(n==='node-edge-tts')return {EdgeTTS:class{async *streamAudio(){throw Error('Offline fixture')}}}
+ return load.call(this,n,...a)
+}
+process.env.WORKER_SECRET='local-fixture';process.env.REELS_STORE_ID='local-fixture'
+const handler=require('../api/movie.js')
+Module._load=load
+const call=(body,auth='local-fixture')=>handler({method:'POST',body,headers:{authorization:'Bearer '+auth}},{setHeader(){},status(){return this},json(x){return x}})
+async function run(){
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'phase4-'))
+ try{
+  assert.equal((await call({operation:'usage'},'wrong')).error_code,'UNAUTHORIZED')
+  assert.equal((await call({story:{duration:99}})).error_code,'INVALID_INPUT')
+  for(const f of fixtures){
+   const story={...f,shots:f.scenes}
+   const start=Date.now(),job=await call({story,request_id:f.request_id,async:true})
+   assert.equal(job.status,'rendering')
+   const duplicate=await call({story,request_id:f.request_id,async:true})
+   assert.equal(duplicate.job_id,job.job_id)
+   await tasks.at(-1)
+   const done=await call({job_id:job.job_id})
+   assert.equal(done.status,'done',JSON.stringify(done))
+   const media=[...rows].find(([k])=>k.startsWith('reels/'+done.job_id)&&k.endsWith('.mp4'))
+   const captions=[...rows].find(([k])=>k.startsWith('reels/'+done.job_id)&&k.endsWith('.srt'))
+   const file=path.join(dir,f.name+'.mp4');fs.writeFileSync(file,media[1].data)
+   const {streams}=JSON.parse(execFileSync('ffprobe',['-v','error','-show_entries','stream=codec_name,width,height,nb_frames,duration,r_frame_rate','-of','json',file]))
+   const video=streams.find(s=>s.codec_name==='h264'),audio=streams.find(s=>s.codec_name==='aac'),p=profile(f.quality)
+   assert.equal(video.width,p.width);assert.equal(video.height,p.height);assert.equal(+video.nb_frames,p.fps*f.duration);assert.equal(+video.duration,f.duration);assert.ok(audio&&Math.abs(+audio.duration-f.duration)<.05)
+   assert.equal(media[1].days,p.days)
+   assert.equal(captions[1].days,p.days)
+   if(['silent','combat'].includes(f.name))assert.equal(captions[1].data.toString().trim(),'')
+   else assert.ok(captions[1].data.toString().includes('-->'))
+   assert.ok((await call({operation:'list'})).jobs.some(j=>j.job_id===job.job_id))
+   assert.equal((await call({operation:'delete',job_id:job.job_id,created:job.created,confirm:false})).error_code,'INVALID_INPUT')
+   assert.equal((await call({operation:'delete',job_id:job.job_id,created:job.created,confirm:true})).status,'deleted')
+   assert.equal((await call({job_id:job.job_id})).error_code,'INVALID_INPUT')
+   console.log(JSON.stringify({name:f.name,quality:f.quality,duration:f.duration,frames:+video.nb_frames,bytes:done.bytes,ms:Date.now()-start,warning:done.warning}))
+  }
+  assert.equal((await call({operation:'usage'})).bytes.media,0)
+  assert.equal([...rows.keys()].filter(k=>k.startsWith('leases/')).length,0)
+ }finally{fs.rmSync(dir,{recursive:true,force:true})}
+}
+run().catch(e=>{console.error(e);process.exitCode=1})

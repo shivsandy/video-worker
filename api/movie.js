@@ -7,7 +7,10 @@ const {plan,places,InputError}=require('../reel/plan.cjs')
 
 const {profile}=require('../reel/profiles.cjs')
 const {usage,history,remove,mediaPath,jobPath}=require('../reel/storage.cjs')
-const {randomUUID}=require('node:crypto')
+const {randomUUID,timingSafeEqual,createHash}=require('node:crypto')
+const {acquire,release,maxExport,estimatedBytes,slots}=require('../reel/admission.cjs')
+const hash=value=>createHash('sha256').update(typeof value==='string'?value:'').digest()
+const authorized=value=>!!process.env.WORKER_SECRET&&timingSafeEqual(hash(value),hash('Bearer '+process.env.WORKER_SECRET))
 function store(){
  // On Vercel the SDK obtains OIDC from the active request context.
  const storeId=process.env.REELS_STORE_ID
@@ -47,7 +50,9 @@ function speechCache(job){
 }
 async function signed(job){
  if(job.status!=='done')return job
- const validUntil=Math.min(Date.now()+3600000,job.expires_at||Infinity)
+ const now=Date.now()
+ if(job.expires_at&&now>=job.expires_at)return snapshot(job,now)
+ const validUntil=Math.min(now+3600000,job.expires_at||Infinity)
  async function link(ext){
   const pathname=mediaPath(job)+'.'+ext
   const grant=await issueSignedToken({...store(),pathname,operations:['get'],validUntil})
@@ -94,7 +99,7 @@ async function run(job,story,art){
   result={...job,status:'done',stage:'done',progress:100,render_ms:Date.now()-job.created,format:'mp4',expires_at,timings,warning:story.voiceWarning,
    bytes:fs.statSync(path.join(dir,'reel.mp4')).size}
  }catch(e){
-  if(uploaded)try{await del(uploaded,store())}catch{console.warn('Partial upload expires automatically',job.job_id)}
+  if(uploaded)try{await del([uploaded,uploaded.replace(/\.mp4$/,'.srt')],store())}catch{console.warn('Partial upload expires automatically',job.job_id)}
   console.error('Render failed',job.job_id,e.code||e.name)
   result={...job,status:'failed',...problem(e),estimated_remaining_seconds:null}
   if(!job.input)result.retryable=false
@@ -141,8 +146,17 @@ async function prepare(body){
  }
  const previous=await readJson(jobPath(id))
  if(previous)return reuse(previous)
+ let lease
+ try{lease=await acquire(store())}catch(e){
+  const existing=await readJson(jobPath(id))
+  if(existing)return reuse(existing)
+  throw e
+ }
+ try{
+ const afterClaim=await readJson(jobPath(id))
+ if(afterClaim){await release(store(),lease);return reuse(afterClaim)}
  const space=await usage(store())
- if(space.state==='paused'||space.used_bytes+(kbps+128)*125*story.duration>space.budget_bytes*.95)
+ if(space.state==='paused'||space.used_bytes+estimatedBytes(kbps,story.duration)+(slots-1)*maxExport>space.budget_bytes*.95)
   throw new InputError('Storage budget reached. Download and delete older reels or try preview.')
  const job={job_id:id,asset_id:randomUUID(),fingerprint,root_id,parent_id,created:Date.now(),
   quality,width,height,fps,storage_state:space.state,
@@ -154,27 +168,32 @@ async function prepare(body){
  try{await writeJob(job,false)}catch(e){
   const existing=await readJson(jobPath(job.job_id))
   if(!existing)throw e
+  await release(store(),lease)
   return reuse(existing)
  }
- return {job,story}
+ return {job,story,lease}
+ }catch(e){try{await release(store(),lease)}catch{console.warn('Render lease will expire')}throw e}
 }
 module.exports=async(req,res)=>{
  res.setHeader('Cache-Control','private, no-store')
- if(req.method!=='POST'||!process.env.WORKER_SECRET||req.headers.authorization!=='Bearer '+process.env.WORKER_SECRET)
+ if(req.method!=='POST'||!authorized(req.headers?.authorization))
   return res.status(401).json({error:'Worker authorization failed.',error_code:'UNAUTHORIZED',retryable:false})
  try{
-  const body=req.body||{}
+  const body=req.body
+  if(!body||typeof body!=='object'||Array.isArray(body))throw new InputError('Send a JSON object.')
+  const kinds=[body.operation,body.job_id!==undefined&&body.operation!=='delete'?body.job_id:undefined,body.retry_job_id,body.story].filter(v=>v!==undefined)
+  if(kinds.length!==1)throw new InputError('Choose exactly one render, lookup, retry or storage operation.')
   if(body.operation==='usage')return res.status(200).json(await usage(store()))
   if(body.operation==='list')return res.status(200).json(await history(store(),readJson,body.offset??0))
   if(body.operation==='delete')return res.status(200).json(await remove(store(),body.job_id,body.created,body.confirm))
   if(body.operation!==undefined)throw new InputError('Unknown operation.')
   if(body.job_id!==undefined)return res.status(200).json(await signed(snapshot(await readJob(body.job_id))))
-  const {job,story,existing}=await prepare(body)
+  const {job,story,existing,lease}=await prepare(body)
   if(existing){
    const failedSync=['failed','expired'].includes(existing.status)&&!body.async&&!body.retry_job_id
    return res.status(existing.status==='rendering'?202:failedSync?422:200).json(await signed(existing))
   }
-  const task=run(job,story,body.art)
+  const task=run(job,story,body.art).finally(async()=>{try{await release(store(),lease)}catch{console.warn('Render lease will expire',job.job_id)}})
   if(body.async===true||body.retry_job_id!==undefined){
    waitUntil(task.catch(e=>console.error('Result persistence failed',job.job_id,e.name)))
    return res.status(202).json(snapshot(job))
@@ -187,3 +206,4 @@ module.exports=async(req,res)=>{
   return res.status(e instanceof InputError?400:503).json(info)
  }
 }
+

@@ -35,6 +35,7 @@ function progress(job,frames,started,now=Date.now()){
   estimated_remaining_seconds:frames?Math.ceil((now-started)*(total-frames)/frames/1000):null}
 }
 function problem(e){
+ if(e?.constructor?.name==='BusyError')return {error_code:'RENDER_BUSY',retryable:true,error:e.message}
  if(e.message.startsWith('Storage budget'))return {error_code:'STORAGE_BUDGET',retryable:false,error:e.message}
  if(e instanceof InputError||/^(Shorten narration|Speech exceeds)/.test(e.message))
   return {error_code:'INVALID_INPUT',retryable:false,error:e.message}
