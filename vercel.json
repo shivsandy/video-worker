@@ -1,5 +1,7 @@
 {
-  "regions": ["iad1"],
+  "regions": [
+    "iad1"
+  ],
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
     "api/render.rs": {
@@ -8,7 +10,12 @@
     "api/movie.js": {
       "maxDuration": 300,
       "includeFiles": "{reel/**,node_modules/@ffmpeg-installer/linux-x64/**,node_modules/dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf}"
+    },
+    "api/mcp.js": {
+      "maxDuration": 30
+    },
+    "api/render-download.js": {
+      "maxDuration": 60
     }
   }
 }
-
