@@ -40,7 +40,7 @@ async function run(){
    const media=[...rows].find(([k])=>k.startsWith('reels/'+done.job_id)&&k.endsWith('.mp4'))
    const captions=[...rows].find(([k])=>k.startsWith('reels/'+done.job_id)&&k.endsWith('.srt'))
    const file=path.join(dir,f.name+'.mp4');fs.writeFileSync(file,media[1].data)
-   const {streams}=JSON.parse(execFileSync('ffprobe',['-v','error','-show_entries','stream=codec_name,width,height,nb_frames,duration,r_frame_rate','-of','json',file]))
+   const {streams}=JSON.parse(execFileSync(require('@ffprobe-installer/ffprobe').path,['-v','error','-show_entries','stream=codec_name,width,height,nb_frames,duration,r_frame_rate','-of','json',file]))
    const video=streams.find(s=>s.codec_name==='h264'),audio=streams.find(s=>s.codec_name==='aac'),p=profile(f.quality)
    assert.equal(video.width,p.width);assert.equal(video.height,p.height);assert.equal(+video.nb_frames,p.fps*f.duration);assert.equal(+video.duration,f.duration);assert.ok(audio&&Math.abs(+audio.duration-f.duration)<.05)
    assert.equal(media[1].days,p.days)

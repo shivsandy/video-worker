@@ -18,7 +18,7 @@ async function bench(quality){
   await render(story,dir,async n=>{frames=n})
   const ms=Math.round(performance.now()-start)
   const file=path.join(dir,'reel.mp4')
-  const {streams}=JSON.parse(execFileSync('ffprobe',['-v','error','-show_entries','stream=codec_name,nb_frames,width,height,duration,r_frame_rate','-of','json',file]))
+  const {streams}=JSON.parse(execFileSync(require('@ffprobe-installer/ffprobe').path,['-v','error','-show_entries','stream=codec_name,nb_frames,width,height,duration,r_frame_rate','-of','json',file]))
   console.log(JSON.stringify({quality,ms,frames,bytes:fs.statSync(file).size,streams}))
   const v=streams.find(s=>s.codec_name==='h264')
   const [w,h,fps]={preview:[360,640,12],standard:[720,1280,24],cinematic:[1080,1920,30]}[quality]

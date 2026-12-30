@@ -8,5 +8,8 @@
     "mespeak": "2.0.2",
     "node-edge-tts": "^1.2.12",
     "pngjs": "7.0.0"
+  },
+  "devDependencies": {
+    "@ffprobe-installer/ffprobe": "2.1.2"
   }
 }
