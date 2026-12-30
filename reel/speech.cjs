@@ -63,9 +63,9 @@ async function narrate(plan,checkpoint,Voice=EdgeTTS){
  let limited=false
  function synthesize(name,text,legacy){
   const settings={voice:name||process.env.REEL_VOICE||'en-US-AriaNeural',lang:'en-US',
-   outputFormat:'audio-24khz-96kbitrate-mono-mp3',rate:process.env.REEL_VOICE_RATE||'-2%',
-   pitch:profiles[name]?.shift||process.env.REEL_VOICE_PITCH||'+0Hz',timeout:25000,saveSubtitles:true}
-  const key=digest([settings,text])
+   outputFormat:'audio-24khz-96kbitrate-mono-mp3',rate:process.env.REEL_VOICE_RATE||'+0%',
+   pitch:process.env.REEL_VOICE_PITCH||'+0Hz',timeout:25000,saveSubtitles:true}
+  const key=digest(['natural-v1',settings,text])
   if(!requests.has(key)){
    const load=async()=>{
     if(limited||Date.now()>=deadline)throw Error('Speech deferred')
@@ -92,7 +92,11 @@ async function narrate(plan,checkpoint,Voice=EdgeTTS){
    const i=cursor++,shot=shots[i]
    try{parts[i]=await synthesize(shot.voice,shot.subtitle,shot.start)}
    catch{
-    try{parts[i]=offline(shot.subtitle,shot.voice)}catch{parts[i]=null}
+    // Never switch timbre mid-conversation unless explicitly requested.
+    parts[i]=null
+    if(process.env.REEL_ALLOW_BASIC_VOICE==='1'){
+     try{parts[i]=offline(shot.subtitle,shot.voice)}catch{}
+    }
    }
   }
  }
@@ -110,10 +114,16 @@ async function narrate(plan,checkpoint,Voice=EdgeTTS){
  return parts
 }
 function fit(audio,seconds,index){
- const speed=audio.length/4/rate/(seconds-.22)
- if(speed>1.55)throw Error('Shorten narration in scene '+(index+1)+' or increase duration.')
- const tempo=speed>1?Math.min(1.65,speed*1.025):1
- const speech=tempo===1?Buffer.from(audio):execFileSync(ff,['-v','error',...pcm,'-i','pipe:0','-af','atempo='+tempo+',volume=1.1',...pcm,'pipe:1'],
+ // Keep word offsets intact. Only remove surplus trailing silence on tight lines.
+ if(audio.length/4>rate*(seconds-.15)){
+  let end=audio.length/4
+  while(end>0&&Math.abs(audio.readFloatLE((end-1)*4))<.001)end--
+  if(end)audio=audio.subarray(0,(end+Math.round(.085*rate))*4)
+ }
+ const speed=audio.length/4/rate/(seconds-.15)
+ if(speed>1.18)throw Error('Shorten narration in scene '+(index+1)+' or increase duration.')
+ const tempo=speed>1?Math.min(1.18,speed*1.005):1
+ const speech=tempo===1?Buffer.from(audio):execFileSync(ff,['-v','error',...pcm,'-i','pipe:0','-af','atempo='+tempo,...pcm,'pipe:1'],
   {input:audio,maxBuffer:32000000,windowsHide:true})
  if(speech.length/4>rate*(seconds-.1))throw Error('Speech exceeds scene '+(index+1))
  require('./sound.cjs').normalize(new Float32Array(speech.buffer,speech.byteOffset,speech.length/4),.14,.82)
