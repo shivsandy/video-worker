@@ -12,16 +12,22 @@ function draft(input,warnings){
  if(typeof prompt!=='string'||!prompt.trim()||prompt.length>4000)fail('Provide 1–4000 characters.')
  const directed=require('./screenplay.cjs').compile(input,locations,warnings)
  if(directed)return directed
- const duration=input.duration??Number(prompt.match(/\b(\d+)\s*(?:seconds?|s)\b/i)?.[1]||60)
- const count=prompt.match(/\b(\d+)\s+scenes?\b/i)
+
  const taj=/taj mahal/i.test(prompt),cake=/cake|baking/i.test(prompt)
  const tutorial=cake&&/how to|explain|tutorial/i.test(prompt)
  let lines=prompt.trim().split(/\n+|(?<=[.!?])\s+/).filter(Boolean)
- if(tutorial)lines=['Start with flour and sugar.','Break eggs into a bowl.','Mix in softened butter.','Stir the batter until smooth.','Bake until golden.','Let the cake cool before serving.']
+
  if(taj&&lines.length===1)lines=['A monument was commissioned in Agra.','Workers prepared the foundation.','White marble arrived at the site.','Builders raised the dome.','Artisans added intricate inlay.','The Taj Mahal stood complete.']
  const eggFree=tutorial&&/egg.free|without eggs?|no eggs?|vegan/i.test(prompt)
- if(eggFree)lines[1]='Mash a ripe banana for binding.'
- const n=count?Number(count[1]):lines.length
+ if(tutorial){
+  const dry=/chocolate/i.test(prompt)?'flour, cocoa and sugar':'flour and sugar'
+  const fat=/vegan|dairy.free|without butter/i.test(prompt)?'vegetable oil':'softened butter'
+  const finish=/frost|icing/i.test(prompt)?'Cool completely before adding icing.':'Let the cake cool before serving.'
+  lines=['Start with '+dry+'.',eggFree?'Mash a ripe banana for binding.':'Break eggs into a bowl.','Mix in '+fat+'.','Stir the batter until smooth.','Bake until golden.',finish]
+ }
+ const times=require('./screenplay.cjs').timing(prompt,input,lines.length)
+ const duration=times.reduce((a,b)=>a+b,0)
+ const n=times.length
  if(n<1||n>18||n*2>duration)fail('Choose 1–18 scenes with at least two seconds each.')
  if(n!==lines.length)warnings.push('Check scene allocation. Extra shots are silent and long sections are grouped.')
  if(/fly|flying|spaceship|planet|underwater|dinosaur|driv(e|ing)/i.test(prompt))warnings.push('Requested setting or motion has no dedicated asset. Edit the suggested shots.')
@@ -46,7 +52,7 @@ function draft(input,warnings){
   const subtitle=line.replace(/^[a-z][a-z -]{0,25}:\s*/i,'').replace(/\b(?:exactly\s+)?\d+\s+scenes?\b/ig,'').trim()
   location=taj?places[Math.floor(i*6/n)]:locations.find(l=>new RegExp('\\b'+l+'s?\\b','i').test(line))||location
   const action=taj?'landscape':speaker?'talk':actions.find(a=>new RegExp('\\b'+a+'(?:s|ing)?\\b','i').test(line))||'talk'
-  const shot={location,action,subtitle,duration:Math.floor((i+1)*duration/n)-Math.floor(i*duration/n),camera:['push','pan','pull'][i%3]}
+  const shot={location,action,subtitle,duration:times[i],camera:['push','pan','pull'][i%3]}
   if(!taj){
    if(speaker)shot.speaker=speaker
    shot.props=props.filter(p=>line.toLowerCase().includes(p)).slice(0,4).map(id=>({id}))

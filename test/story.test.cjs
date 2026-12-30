@@ -35,3 +35,13 @@ test('brief continuity, excludes eggs, enforces exact timing',()=>{
  assert.throws(()=>draft('Battle 3 scenes 12 seconds each',60),/total/)
  assert.equal(draft('Supernatural anime duel on a rooftop',15).storyboard.duration,15)
 })
+test('constraints apply to lessons, combat objectives and long boards',()=>{
+ const recipe=draft('Vegan chocolate cake tutorial, 6 scenes of 6 seconds',36).storyboard
+ const script=recipe.scenes.map(s=>s.subtitle).join(' ')
+ assert.match(script,/cocoa/)
+ assert.doesNotMatch(script,/butter|egg/)
+ const clash=draft('Two rivals battle over the crystal in a forest. 9 scenes.',36)
+ assert.equal(clash.storyboard.scenes.length,9)
+ assert.match(clash.direction.roles[1].knows[0],/trap/)
+ assert.match(JSON.stringify(clash.storyboard.scenes),/crystal/)
+})

@@ -39,7 +39,7 @@ function compile(input,locations,warnings){
  if(!combat&&!solar&&!drama&&!mystery)return
  const genre=solar?'education':combat?(has(/anime|supernatural/i)?'anime':'action'):drama?'drama':has(/comedy/i)?'comedy':has(/horror|ghost/i)?'horror':has(/fantasy/i)?'fantasy':'science fiction'
  const times=timing(p,input,6)
- if(times.length>8)fail('This automatic story needs 1–8 scenes. Supply a storyboard for longer sequences.')
+ 
  const names=p.match(/\b([A-Z][a-z]{1,20})\s+(?:and|vs\.?|versus)\s+([A-Z][a-z]{1,20})\b/)
  const ids=names&&!has(/spider.man|wolverine|batman|superman/i)?names.slice(1).map(x=>x.toLowerCase()):['ember','quill']
  const cast=structuredClone(input.characters||[])
@@ -48,8 +48,10 @@ function compile(input,locations,warnings){
  const [a,b]=cast.map(c=>c.id)
  const location=solar?'space':locations.find(l=>new RegExp('\\b'+l+'\\b','i').test(p))||(combat?'city':'street')
  const rain=has(/rain|storm/i),night=has(/night|midnight/i)
- const object=has(/rooftop/i)?'beacon':has(/forest/i)?'gate':'switch'
- const danger=genre==='anime'?'shadow':rain?'live wire':'hidden trap'
+ const conflict=require('./intent.cjs').conflict(p,location,genre,rain)
+ const object=conflict.item
+
+
  const loss=has(/job|work|fired/i)?'my job':has(/home|rent/i)?'my home':'my confidence'
  const clue=({horror:'whisper',fantasy:'spell',comedy:'squeak','science fiction':'signal'})[genre]
  // Each beat records what the next actor knows. Adjacent beats share a shot on shorter boards.
@@ -58,12 +60,7 @@ function compile(input,locations,warnings){
  ['Mercury and Venus orbit closest.','inner planets'],['Earth and Mars are rocky too.','rocky worlds'],
  ['Jupiter and Saturn are gas giants.','gas giants'],['Uranus and Neptune are ice giants.','ice giants'],
  ['Distant planets take longer to orbit.','period'],['One star keeps eight worlds in motion.','summary']
- ]:combat?[
- [`Stay away from that ${object}.`,'warning'],['People need my help!','opposing goals'],
- ['Wait! Look beneath your feet.','warning ignored'],['Let me through!','clash'],
- [`Watch out for the ${danger}!`,'danger revealed'],['I see it now. Cover me!','alliance'],
- ['I have your back. Move!','joint rescue'],['We made it. I misjudged you.','truce']
- ]:drama?[
+ ]:combat?conflict.steps:drama?[
  [`I lost ${loss} yesterday.`,'loss disclosed'],['Why did you walk home alone?','concern'],
  ['I felt ashamed to tell you.','fear disclosed'],['I know that feeling too.','shared experience'],
  ['How did you start again?','asks for help'],['One small step. Then another.','advice'],
@@ -75,10 +72,15 @@ function compile(input,locations,warnings){
  ['Should we open it?','choice'],[genre==='comedy'?'Only if it shares dessert.':'Together. No more running.','decision']
  ]
  const memory=[]
- const roles=cast.map((c,i)=>({id:c.id,goal:solar?'teach':combat?i?'reach the '+object:'prevent injury':drama?i?'offer support':'seek help':'identify source',temperament:i?'direct':'cautious'}))
+ const roles=cast.map((c,i)=>combat&&i<2?{id:c.id,...conflict.roles[i]}:({id:c.id,goal:solar?'teach':combat?i?'reach the '+object:'prevent injury':drama?i?'offer support':'seek help':'identify source',temperament:i?'direct':'cautious'}))
  const stakes=has(/train|tram/)?'the passengers':has(/child|kids/)?'the children':has(/bridge/)?'the people on the bridge':'everyone outside'
  const scenes=times.map((duration,i)=>{
   const start=Math.floor(i*8/times.length),end=Math.floor((i+1)*8/times.length)
+  if(start===end){
+   const prev=memory.at(-1)?.after||'opening'
+   memory.push({before:prev,after:prev,focus:'reaction'})
+   return {duration,location,action:solar?'landscape':combat?'standoff':'walk',camera:i%2?'track':'pan',lighting:night?'night':'day',effects:rain?['rain']:[],expression:start>5?'happy':'neutral'}
+  }
   const middle=(start+end-1)/2,attack=combat&&start<=4&&end>2
   const shot={duration,location,action:attack?'standoff':drama&&i%2===0?'walk':'talk',camera:attack?'track':i===0?'pan':i===times.length-1?'pull':'push',lighting:night?'night':'day',effects:rain?['rain']:[],expression:attack?'angry':middle>=6?'happy':drama?'sad':'neutral'}
   if(has(/lightning|thunder/i)&&attack)shot.effects.push('lightning')
@@ -94,7 +96,7 @@ function compile(input,locations,warnings){
   }
   if(lines.reduce((n,[line])=>n+Math.max(2,Math.ceil(line.split(' ').length/2)),0)>duration)fail('Too little speech time. Increase duration or use fewer lines in an authored board.')
   let at=0
-  if(duration>=8&&lines.length===1&&!solar){
+  if(duration>=8&&lines.length===1&&!solar&&start<7){
    const prior=memory.at(-1)?.after
    const reply=combat?(prior==='danger revealed'?'I will keep it back.':start===0?'But how do we save '+stakes+'?':start===1?'That '+object+' could hurt them.':'Keep your distance!'):drama?(start===0?'You can tell me anything.':'I am listening.'):('Listen. It is getting closer.')
    if(!memory.some(m=>m.reply===reply))lines.push([reply,'response'])
