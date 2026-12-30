@@ -45,7 +45,14 @@ function decorate(b,shot,r,e,line){
      box(x,y-h,18,4,0xf7d2a2);box(x+4,y-13,10,6,0xf4dfc9)
     }
    }
-   if(loc==='bakery')for(let i=0;i<4;i++)dot(30+i*35,343,16,11,0xe4a154)
+   if(loc==='bakery'){
+    box(8,353,148,92,0x603e36);box(6,352,152,6,0xf0c186)
+    for(let i=0;i<4;i++){
+     const x=30+i*35
+     dot(x,343,16,11,0xe4a154)
+     for(let j=-1;j<=1;j++)box(x+j*7,335,3,6,0xffda89)
+    }
+   }
    if(loc==='kitchen'){box(17,360,108,84,0x373446);box(25,380,91,53,0x7c4339);box(34,389,73,34,0xe79045)}
   }
  }else if(loc==='space'){

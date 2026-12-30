@@ -61,3 +61,5 @@ Give a character an accessory (cap, scarf, vest, apron or none). For a character
 ```
 
 Use hold, lift, crack, stir, pour, hammer or open for one actor per scene. The renderer adds the held prop automatically. Use list_pixel_assets for locations and views. Preview a time inside the scene with preview_scene (zero-based scene_index and at in seconds). Studio numbers scenes from one. Dissolves blend the previous final frame into the next shot over 0.4 seconds during encoding. Still previews omit transitions and audio-driven mouth movement.
+
+Cinematic procedural exports draw on a 540×960 grid and scale 2× to 1080×1920. Previews and standard exports retain the 360×640 grid. Keyframed poses ease into and out of procedural motion over 150 ms on each side of the keyed interval.

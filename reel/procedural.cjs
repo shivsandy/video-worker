@@ -1,22 +1,26 @@
 // Deterministic layered pixel scene at the native artwork resolution.
 const {grip,stride,decorate}=require('./stage.cjs')
 const W=360,H=640
-const {ik,interpolate,staging,impactTimes,clamp,expressionAt}=require('./motion.cjs')
+const {ik,smooth,interpolate,staging,impactTimes,clamp,expressionAt}=require('./motion.cjs')
 const shade=(c,n)=>[16,8,0].reduce((v,s)=>v|(clamp((c>>s&255)+n,0,255)<<s),0)
 const hash=(s)=>[...s].reduce((n,c)=>(Math.imul(n,31)+c.charCodeAt(0))>>>0,13)
+// Keep all story coordinates in 360x640 units, rasterize curves at the output grid.
+function renderer(scale){
+const widthPx=W*scale,heightPx=H*scale
 function rect(b,x,y,w,h,c){
- const x1=clamp(Math.floor(x),0,W),x2=clamp(Math.ceil(x+w),0,W),y1=clamp(Math.floor(y),0,H),y2=clamp(Math.ceil(y+h),0,H)
- for(let j=y1;j<y2;j++)for(let i=x1;i<x2;i++){let k=(j*W+i)*3;b[k]=c>>16;b[k+1]=c>>8&255;b[k+2]=c&255}
+ x*=scale;y*=scale;w*=scale;h*=scale
+ const x1=clamp(Math.floor(x),0,widthPx),x2=clamp(Math.ceil(x+w),0,widthPx),y1=clamp(Math.floor(y),0,heightPx),y2=clamp(Math.ceil(y+h),0,heightPx)
+ for(let j=y1;j<y2;j++)for(let i=x1;i<x2;i++){let k=(j*widthPx+i)*3;b[k]=c>>16;b[k+1]=c>>8&255;b[k+2]=c&255}
 }
 function poly(b,points,c){
  const ys=points.map(p=>p[1])
- for(let y=Math.max(0,Math.floor(Math.min(...ys)));y<=Math.min(H-1,Math.ceil(Math.max(...ys)));y++){
+ for(let y=Math.max(0,Math.floor(Math.min(...ys)));y<=Math.min(H-1,Math.ceil(Math.max(...ys)));y+=1/scale){
   const xs=[];for(let i=0;i<points.length;i++){const a=points[i],d=points[(i+1)%points.length];if((a[1]<=y&&d[1]>y)||(d[1]<=y&&a[1]>y))xs.push(a[0]+(y-a[1])*(d[0]-a[0])/(d[1]-a[1]))}
-  xs.sort((a,b)=>a-b);for(let i=0;i+1<xs.length;i+=2)rect(b,xs[i],y,xs[i+1]-xs[i],1,c)
+  xs.sort((a,b)=>a-b);for(let i=0;i+1<xs.length;i+=2)rect(b,xs[i],y,xs[i+1]-xs[i],1/scale,c)
  }
 }
 function ellipse(b,x,y,rx,ry,c){
- for(let j=-Math.ceil(ry);j<=ry;j++){const hw=rx*Math.sqrt(Math.max(0,1-(j/ry)**2));rect(b,x-hw,y+j,2*hw,1,c)}
+ for(let j=-Math.ceil(ry);j<=ry;j+=1/scale){const hw=rx*Math.sqrt(Math.max(0,1-(j/ry)**2));rect(b,x-hw,y+j,2*hw,1/scale,c)}
 }
 function segment(b,a,d,width,c){
  const dx=d[0]-a[0],dy=d[1]-a[1],len=Math.hypot(dx,dy)||1,nx=-dy/len*width/2,ny=dx/len*width/2
@@ -24,7 +28,7 @@ function segment(b,a,d,width,c){
  ellipse(b,d[0],d[1],width/2,width/2,c)
 }
 function environment(shot){
- const bg=Buffer.alloc(W*H*3),loc=shot.location||'city',seed=hash(loc)
+ const bg=Buffer.alloc(widthPx*heightPx*3),loc=shot.location||'city',seed=hash(loc)
  const rnd=i=>((Math.imul(seed+i,1664525)+1013904223)>>>0)%1000/1000
  const room=['room','kitchen','library','workshop','classroom','bakery','office'].includes(loc),city=['city','street','village','castle','tower','storm','commission','foundation','marble','dome','inlay','taj'].includes(loc)
  const colors={forest:[0x567b8b,0x293e36],meadow:[0x92b2c3,0x507044],snow:[0xa7c9d4,0xc2d6df],desert:[0xe1a16c,0xa26a49],beach:[0x76b4cb,0xc0a37c],cave:[0x24243a,0x48404a]}
@@ -69,9 +73,16 @@ function person(b,p,ch,t,shot,index){
  ellipse(b,p.x+shadow,p.y+3,31+jump*.12,6,0x242633)
  const custom=shot.keyframes?.filter(k=>k.actor===ch.id)
  const angles=custom?.length?interpolate(custom,t):null
+ const weight=angles?smooth(Math.min(t-custom[0].time+.15,custom.at(-1).time-t+.15)/.15):0
  const chain=(root,target,l1,l2,bend,c,w,idx)=>{
   let [mid,end]=ik(root,target,l1,l2,bend)
-  if(angles){const a=angles[idx],d=angles[idx+1];mid=[root[0]+Math.sin(a)*l1,root[1]+Math.cos(a)*l1];end=[mid[0]+Math.sin(a+d)*l2,mid[1]+Math.cos(a+d)*l2]}
+  if(weight){
+   const a=angles[idx],d=angles[idx+1]
+   const blend=(from,to)=>from.map((v,i)=>v+(to[i]-v)*weight)
+   const joint=[root[0]+Math.sin(a)*l1,root[1]+Math.cos(a)*l1]
+   mid=blend(mid,joint)
+   end=blend(end,[joint[0]+Math.sin(a+d)*l2,joint[1]+Math.cos(a+d)*l2])
+  }
   segment(b,root,mid,w+4,shade(c,-45));segment(b,mid,end,w+3,shade(c,-45));segment(b,root,mid,w,c);segment(b,mid,end,w,shade(c,-13))
   return end
  }
@@ -164,7 +175,7 @@ function person(b,p,ch,t,shot,index){
 }
 function scene(shot){
  const {bg,mid,city,room,ground}=environment(shot)
- const scratch=Buffer.allocUnsafe(bg.length),cols=new Int32Array(W)
+ const scratch=Buffer.allocUnsafe(bg.length),cols=new Int32Array(widthPx)
  const cast=shot.cast?.length||shot.explicitCast?shot.cast:Array.from({length:['talk','clash','standoff','finisher','transform','punch','kick'].includes(shot.action)?2:1},(_,i)=>({id:'default'+i}))
  const hits=cast.length>1?impactTimes(shot):[]
  return (f,output)=>{
@@ -192,16 +203,19 @@ function scene(shot){
    if(effect==='smoke'&&y>200)ellipse(b,x,y,5,3,0x656474)
   }
   const glow=shot.lighting==='fire'||shot.effects?.includes('fire'),flash=shot.effects?.includes('lightning')&&Math.floor(f)%97<3
-  if(glow||flash){for(let y=0;y<H;y+=4){const light=flash?42:Math.max(0,28-Math.abs(y-430)/8)*(0.8+.2*Math.sin(t*8));for(let j=y*W*3;j<Math.min(b.length,(y+4)*W*3);j+=3){b[j]=Math.min(255,b[j]+light);b[j+1]=Math.min(255,b[j+1]+light*.55);b[j+2]=Math.min(255,b[j+2]+light*.25)}}}
+  if(glow||flash){for(let y=0;y<H;y+=4){const light=flash?42:Math.max(0,28-Math.abs(y-430)/8)*(0.8+.2*Math.sin(t*8));for(let j=y*scale*widthPx*3;j<Math.min(b.length,(y+4)*scale*widthPx*3);j+=3){b[j]=Math.min(255,b[j]+light);b[j+1]=Math.min(255,b[j+1]+light*.55);b[j+2]=Math.min(255,b[j+2]+light*.25)}}}
   // Foreground silhouettes travel faster than midground when panning.
   if(!room)for(let i=0;i<5;i++){const x=((i*91-pan*1.6)%W+W)%W;rect(b,x,592,6,48,shade(ground,-28));rect(b,x-9,587,24,11,shade(ground,-18))}
   const out=output||Buffer.allocUnsafe(b.length)
   const z=shot.camera==='portrait'?1.85:shot.camera==='orbit'?1.32+.12*Math.sin(u*Math.PI):shot.camera==='close'?1.42:shot.camera==='push'?1+.16*u:shot.camera==='pull'?1+.16*(1-u):shot.camera==='track'?1.16:1
   const focal=shot.camera==='orbit'?180+30*Math.sin(2*Math.PI*u):shot.camera==='track'&&people.length?people.reduce((sum,p)=>sum+p.x,0)/people.length:180,shake=delta<.12?Math.sin(t*130)*3:0
   if(z===1&&focal===180&&pan===0&&shake===0){b.copy(out);return out}
-  for(let x=0;x<W;x++)cols[x]=3*clamp(Math.floor(focal+(x-180)/z+pan*.35+shake),0,W-1)
-  for(let y=0;y<H;y++){const row=clamp(Math.floor(440+(y-440)/z),0,H-1)*W*3;for(let x=0;x<W;x++){const src=row+cols[x],dst=(y*W+x)*3;out[dst]=b[src];out[dst+1]=b[src+1];out[dst+2]=b[src+2]}}
+  for(let x=0;x<widthPx;x++)cols[x]=3*clamp(Math.floor((focal+pan*.35+shake)*scale+(x-180*scale)/z),0,widthPx-1)
+  for(let y=0;y<heightPx;y++){const row=clamp(Math.floor(440*scale+(y-440*scale)/z),0,heightPx-1)*widthPx*3;for(let x=0;x<widthPx;x++){const src=row+cols[x],dst=(y*widthPx+x)*3;out[dst]=b[src];out[dst+1]=b[src+1];out[dst+2]=b[src+2]}}
   return out
  }
 }
-module.exports={scene}
+return scene
+}
+const normal=renderer(1),fine=renderer(1.5)
+module.exports={scene:shot=>shot.fineGrid?fine(shot):normal(shot)}
