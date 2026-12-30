@@ -73,3 +73,41 @@ Optional cache_scenes stores compressed procedural pixels before subtitles and t
 The optional video-worker Actions workflow is manual and public. Never supply sensitive content. It accepts storyboard JSON with scenes and an explicit public-output choice on main. It exports a one-day artifact without private storage credentials. Vercel does not dispatch private jobs to GitHub.
 
 For rollback, restore the previous ready gateway deployment before the worker. Finish or cancel queued jobs first. Keep storage intact. Verify discovery and production authorization with the gateway tools after restoring.
+
+## MoneyPrinterTurbo MCP + GitHub Actions
+
+This repository now exposes a small remote MCP endpoint at `/api/mcp`. The MCP server does not render video itself. It dispatches a GitHub Actions workflow, and that runner clones the upstream [MoneyPrinterTurbo](https://github.com/harry0703/MoneyPrinterTurbo) repository and runs its CLI. This keeps CPU-heavy rendering on GitHub Actions while the MCP endpoint remains a lightweight control plane.
+
+### MCP tools
+
+- `render_video` — submit either `video_subject` or a prepared `video_script`.
+- `render_status` — read the GitHub Actions status and, after a successful run, get a short-lived authenticated download URL for the private artifact ZIP.
+
+### Required environment / repository configuration
+
+Set these Vercel environment variables on the deployed worker:
+
+- `MCP_SECRET` — bearer token required by the MCP endpoint.
+- `MCP_DOWNLOAD_SECRET` — optional separate secret used to sign short-lived artifact URLs; defaults to `MCP_SECRET`.
+- `GITHUB_ACTIONS_TOKEN` — a GitHub token with Actions: write permission for `shivsandy/video-worker`.
+
+Set this GitHub Actions repository secret:
+
+- `MPT_CONFIG_TOML` — the complete private `config.toml` used by MoneyPrinterTurbo, including the model/material/TTS credentials you want the runner to use. Do not send API keys through MCP tool arguments.
+
+The workflow stores the finished MP4 (and captions when present) as a private Actions artifact for two days. The MCP download endpoint proxies that artifact using the Vercel server's GitHub token, so callers never receive the GitHub token.
+
+### MCP endpoint
+
+Use the deployed HTTPS endpoint:
+
+`https://<your-worker-domain>/api/mcp`
+
+Send the same bearer value as `MCP_SECRET`. The endpoint uses stateless Streamable HTTP / JSON-RPC and exposes only the two render tools above.
+
+### Render flow
+
+`MCP client -> /api/mcp -> GitHub workflow_dispatch -> GitHub Actions -> MoneyPrinterTurbo CLI -> Actions artifact -> /api/render-download`
+
+The upstream project supports direct CLI rendering from a topic or a prepared script, and its current CLI documents `--video-subject`, `--video-script`, and `--stop-at video`. This integration uses those native entry points rather than reimplementing the renderer.
+
