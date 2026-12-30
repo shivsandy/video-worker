@@ -60,6 +60,7 @@ async function mix(plan,dir,checkpoint){
  const scale=calm?[0,7,14,15,10,7,3,5,12,10,7,2,5,3,7,10]:[0,4,7,14,9,7,4,2,5,9,12,16,11,7,2,4]
  for(const shot of plan.shots){
   const hits=(shot.procedural?require('./motion.cjs').impactTimes(shot).map(t=>Math.round(t*rate)):require('./battle.cjs').cues(shot).map(frame=>Math.round(frame*rate/24)))
+  const task=shot.interaction?.kind
   let impact=-Infinity,index=0
   for(let k=0;k<shot.duration*rate;k++){
    const j=shot.start*rate+k,t=j/rate,u=k/rate
@@ -77,7 +78,10 @@ async function mix(plan,dir,checkpoint){
     low*.08*(.6+.4*sin(2*u))+.033*tone(490,u)*exp(-5*u)
    if(k===hits[index]){impact=u;index++}
    const strike=u-impact>.4?0:(.24*noise+.35*tone(85,u-impact))*exp(-13*(u-impact))
-   audio[j]=Math.tanh(audio[j]+(music+fx+strike)*Math.min(1,t*3,(plan.duration-t)*2))
+   const dt=task==='hammer'?(u+3*Math.PI/14)%(2*Math.PI/7):u-shot.duration*.45
+   const contact=task==='stir'?low*.19*(1+sin(5*u)):dt>=0&&dt<.25?
+    task==='hammer'?(.18*noise+.14*tone(760,dt))*exp(-27*dt):task==='crack'?.26*noise*exp(-45*dt):0:0
+   audio[j]=Math.tanh(audio[j]+(music+fx+strike+contact)*Math.min(1,t*3,(plan.duration-t)*2))
   }
  }
  fs.writeFileSync(dir+'/mix.raw',Buffer.from(audio.buffer,0,audio.byteLength))

@@ -52,9 +52,9 @@ function staging(shot,t,count){
   const moving=['walk','run','dash'].includes(move.action)
   const action=hit?(i===attacker?move.action:i===victim?(p<.49?'block':'dodge'):'idle'):move.actor&&i!==attacker?'idle':move.action
   // Group travel leaves safe margins; scripted attacks close the actual actor-target gap.
-  const travel=moving&&!move.actor?lerp(-1,1,clamp(t/shot.duration,0,1))*(count===1?110:count===2?66:24):moving&&i===attacker?side*Math.sin(Math.PI*p)*28:0
-  const x=base+travel+(hit&&i===attacker?side*near*approach:hit&&i===victim?-side*strike*8:0)
-  return {x,y:500,side:moving&&!move.actor?1:side,action,phase:p,strike:i===attacker?strike:0,hit:i===victim&&p>=.48&&p<.75?strike:0}
+  const travel=moving&&!move.actor?lerp(-1,1,smooth(t/shot.duration))*(count===1?110:count===2?66:24):moving&&i===attacker?side*Math.sin(Math.PI*p)*28:0
+  const x=base+Math.round(travel*256)/256+(hit&&i===attacker?side*near*approach:hit&&i===victim?-side*strike*8:0)
+  return {x,travel,y:500,side:moving&&!move.actor?1:side,action,phase:p,strike:i===attacker?strike:0,hit:i===victim&&p>=.48&&p<.75?strike:0}
  })
 }
 function expressionAt(shot,id,t,fallback){

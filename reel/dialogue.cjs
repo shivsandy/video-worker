@@ -1,6 +1,8 @@
 // Approximate visemes from word timings and the fitted speech envelope.
 // This is English grapheme timing, not an acoustic phoneme recognizer.
 function mouthShape(letter){
+ if(/^(ph|th|f|v)$/i.test(letter))return 'teeth'
+ if(/^(sh|ch|oo|ou)$/i.test(letter))return 'round'
  if(/[bmp]/i.test(letter))return 'closed'
  if(/[ouqw]/i.test(letter))return 'round'
  if(/[eiys]/i.test(letter))return 'wide'
@@ -14,7 +16,8 @@ function mouthFrames(text,words,speech,tempo,seconds,speaker){
   let sum=0,n=0;for(let j=a;j<b;j+=16){sum+=Math.abs(speech.readFloatLE(j*4));n++}
   let i=starts.findLastIndex(s=>s<=t);if(i<0)i=0
   const word=tokens[i].replace(/[^a-z]/gi,'')||'a',end=starts[i+1]??len/rate
-  const char=word[Math.max(0,Math.min(word.length-1,Math.floor((t-starts[i])/Math.max(.001,end-starts[i])*word.length)))]
+  const sounds=word.match(/ph|th|sh|ch|oo|ou|ee|./gi)
+  const char=sounds[Math.max(0,Math.min(sounds.length-1,Math.floor((t-starts[i])/Math.max(.001,end-starts[i])*sounds.length)))]
   let shape=mouthShape(char),open=Math.min(1,n?sum/n*12:0)
   if(open<.08||t>=len/rate||shape==='closed'){shape='closed';open=0}
   return {speaker,shape,open}

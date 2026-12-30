@@ -14,8 +14,8 @@ props.forEach((name,i)=>tiles[name].forEach((row,y)=>[...row].forEach((c,x)=>{
  sheet[pos]=Number(c)||0
  sheet[pos+64*props.length]=Number(name==='flame'?row[7-x]:c)||0
 })))
-function drawProps(b,shot,t,rect){
- const counter=shot.location==='kitchen'&&shot.props.length>0
+function drawProps(b,shot,t,rect,held=false){
+ const counter=!held&&['kitchen','bakery'].includes(shot.location)&&(shot.props.length>0||shot.interaction)
  if(counter){
   rect(b,74,454,212,76,0x563933)
   rect(b,78,462,204,63,0xa76a46)
@@ -36,5 +36,5 @@ function drawProps(b,shot,t,rect){
   }
  }
 }
-const characters=['chef','guide','builder','traveler'].map((id,i)=>({id,build:['stocky','slim','athletic','slim'][i],hairstyle:i%2?'long':'short',outfit:['#e6ded3','#167970','#ba6636','#395285'][i],voice:i%2?'en-US-JennyNeural':'en-US-GuyNeural'}))
+const characters=['chef','guide','builder','traveler'].map((id,i)=>({id,accessory:['apron','cap','vest','scarf'][i],build:['stocky','slim','athletic','slim'][i],hairstyle:i%2?'long':'short',outfit:['#e6ded3','#167970','#ba6636','#395285'][i],voice:i%2?'en-US-JennyNeural':'en-US-GuyNeural'}))
 module.exports={props,characters,drawProps}

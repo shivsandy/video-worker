@@ -51,3 +51,13 @@ Authenticated operation `cleanup_preview` returns eligible count, bytes and a cl
 
 ## Phase 5
 Authenticated movie operations plan_pixel_story, validate_storyboard, estimate_render_cost, preview_scene and list_pixel_assets accept input in MCP format (scenes, not shots). These operations do not submit jobs. Estimates use rounded processing factors and conservative admission bytes, excluding queue delays. Preview is a single pre-transition frame without mixed audio, mouth timing or caption overlays. The English rule planner recognizes Speaker: lines, locations and action keywords, plus cake and Taj Mahal templates. Check drafts for unsupported directions. Procedural props use the bundled indexed sprite sheet with up to four {id,x,y} entries per scene, in native coordinates (bottom center). Run node --test test/story.test.cjs.
+
+### Phase 6 procedural scenes
+
+Give a character an accessory (cap, scarf, vest, apron or none). For a character with ID chef, merge these fields into a procedural scene.
+
+```json
+{"location":"bakery","view":"right","interaction":{"actor":"chef","kind":"stir","prop":"bowl"},"camera":"portrait","transition":"dissolve"}
+```
+
+Use hold, lift, crack, stir, pour, hammer or open for one actor per scene. The renderer adds the held prop automatically. Use list_pixel_assets for locations and views. Preview a time inside the scene with preview_scene (zero-based scene_index and at in seconds). Studio numbers scenes from one. Dissolves blend the previous final frame into the next shot over 0.4 seconds during encoding. Still previews omit transitions and audio-driven mouth movement.

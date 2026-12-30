@@ -17,7 +17,7 @@ async function render(story,dir,report=async()=>{},checkpoint){
  child.on('error',e=>{pipeError=e})
  child.stdin.on('error',e=>{pipeError=e})
  try{
-  let level=0,frames=0,last=Date.now()
+  let previous,level=0,frames=0,last=Date.now()
   // Recycle only after the pipe has released its previous frame.
   const rgb=Buffer.allocUnsafe(360*640*3)
   for(const shot of story.shots){
@@ -25,7 +25,10 @@ async function render(story,dir,report=async()=>{},checkpoint){
    for(let f=0;f<shot.duration*fps;f++){
     if(pipeError)throw pipeError
     const pixels=frame(Math.min(shot.duration*24-1,f*24/fps),rgb)
-    if(shot.transition==='fade'){
+    if(shot.transition==='dissolve'&&previous&&f<fps*.4){
+     const weight=f/(fps*.4)
+     for(let j=0;j<pixels.length;j++)pixels[j]=previous[j]*(1-weight)+pixels[j]*weight
+    }else if(shot.transition==='fade'){
      const opacity=Math.min(1,f/(fps*.35),(shot.duration*fps-f)/(fps*.35))
      if(opacity<1)for(let j=0;j<pixels.length;j++)pixels[j]*=opacity
     }else if(shot.transition==='wipe'){
@@ -33,6 +36,7 @@ async function render(story,dir,report=async()=>{},checkpoint){
      if(x<360)for(let y=0;y<640;y++)pixels.fill(0,(y*360+x)*3,(y+1)*360*3)
     }
     await new Promise((resolve,reject)=>child.stdin.write(pixels,e=>e?reject(e):resolve()))
+    if(f+1===shot.duration*fps)previous=Buffer.from(pixels)
     frames++
     if(Date.now()-last>=4000){
      await report(frames)

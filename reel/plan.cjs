@@ -1,3 +1,4 @@
+const {settings,accessories,views,interactions}=require('./stage.cjs')
 const places=['commission','foundation','marble','dome','inlay','taj','forest','cave','tower','meadow','desert','snow','beach','castle','village','storm']
 const battle=['standoff','dash','clash','transform','finisher']
 const other=['walk','run','discover','landscape']
@@ -47,6 +48,7 @@ function plan(story,art={}){
   for(const ch of cast){
    check(ch&&typeof ch.id==='string'&&/^[a-z0-9_-]{1,32}$/.test(ch.id)&&!ids.has(ch.id),'Character IDs must be unique slugs.')
    ids.add(ch.id)
+   check(ch.accessory==null||accessories.includes(ch.accessory),'Invalid accessory.')
    check(ch.build==null||['slim','athletic','stocky'].includes(ch.build),'Unsupported character build.')
    check(ch.hairstyle==null||['short','spiky','long'].includes(ch.hairstyle),'Unsupported hairstyle.')
    check(ch.voice==null||voices.includes(ch.voice),'Unsupported character voice.')
@@ -71,10 +73,10 @@ function plan(story,art={}){
   check(weights[i]<=3*len,label+'shorten narration to at most '+3*len+' words, ideally '+2*len+'.')
   const location=s.location??setting(subtitle)??previous??(procedural?'city':null)
   const custom=typeof location==='string'&&/^art-[a-z0-9-]{1,32}$/.test(location)&&typeof art?.[location]==='string'
-  check(places.includes(location)||(!procedural&&custom)||(procedural&&['city','street','room','kitchen'].includes(location)),label+'choose a supported location. Available: '+places.join(', ')+'.')
+  check(places.includes(location)||(!procedural&&custom)||(procedural&&['city','street','room','kitchen',...settings].includes(location)),label+'choose a supported location. Available: '+places.join(', ')+'.')
   previous=location
   const camera=s.camera??['push','pan','pull'][i%3]
-  check((procedural?['push','pull','pan','track','close','static']:['push','pull','pan']).includes(camera),label+'camera must be push, pan or pull.')
+  check((procedural?['push','pull','pan','track','close','static','portrait','orbit']:['push','pull','pan']).includes(camera),label+'camera must be push, pan or pull.')
   const action=s.action??(places.slice(0,6).includes(location)||custom?'landscape':infer(subtitle,combat,i,scenes.length))
   check((procedural?proceduralActions:combat?battle:other).includes(action),label+'choose '+(procedural?proceduralActions:combat?battle:other).join(', ')+'.')
   const extra={}
@@ -84,13 +86,19 @@ function plan(story,art={}){
   }
   check(s.captions==null||typeof s.captions==='boolean',label+'captions must be boolean.')
   if(s.captions===false)extra.captions=false
-  if(s.transition!=null){check(['cut','fade','wipe'].includes(s.transition),label+'unsupported transition.');extra.transition=s.transition}
-  if(!procedural)check(s.dialogue==null&&s.moves==null&&s.keyframes==null&&s.expression==null&&s.expressions==null&&s.lighting==null,label+'advanced controls need procedural mode.')
+  if(s.transition!=null){check(['cut','fade','wipe','dissolve'].includes(s.transition),label+'unsupported transition.');extra.transition=s.transition}
+  if(!procedural)check(s.view==null&&s.interaction==null&&s.dialogue==null&&s.moves==null&&s.keyframes==null&&s.expression==null&&s.expressions==null&&s.lighting==null,label+'advanced controls need procedural mode.')
   if(procedural){
    const ids=s.characters??cast.map(ch=>ch.id)
    check(Array.isArray(ids)&&ids.length<=4&&new Set(ids).size===ids.length&&ids.every(id=>cast.some(ch=>ch.id===id)),label+'unknown or duplicate character.')
+   if(s.view!=null){check(views.includes(s.view),label+'invalid view.');extra.view=s.view}
+   if(s.interaction!=null){
+    const a=s.interaction
+    check(ids.includes(a.actor)&&interactions.includes(a.kind)&&require('./assets.cjs').props.includes(a.prop)&&action!=='landscape',label+'invalid actor, interaction or held prop.')
+    extra.interaction={actor:a.actor,kind:a.kind,prop:a.prop}
+   }
    const effects=s.effects??[]
-   check(Array.isArray(effects)&&effects.length<=4&&effects.every(e=>['rain','fire','lightning','smoke'].includes(e)),label+'unsupported effects.')
+   check(Array.isArray(effects)&&effects.length<=4&&effects.every(e=>['rain','fire','lightning','smoke','snow','sparks','leaves'].includes(e)),label+'unsupported effects.')
    check(s.speaker==null||ids.includes(s.speaker),label+'speaker must be in the scene.')
    check(s.voice==null||['en-US-AriaNeural','en-US-GuyNeural','en-US-JennyNeural'].includes(s.voice),label+'unsupported voice.')
    check(s.expression==null||emotions.includes(s.expression),label+'unsupported expression.')

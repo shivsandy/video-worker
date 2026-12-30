@@ -1,4 +1,5 @@
 // Deterministic layered pixel scene at the native artwork resolution.
+const {grip,stride,decorate}=require('./stage.cjs')
 const W=360,H=640
 const {ik,interpolate,staging,impactTimes,clamp,expressionAt}=require('./motion.cjs')
 const shade=(c,n)=>[16,8,0].reduce((v,s)=>v|(clamp((c>>s&255)+n,0,255)<<s),0)
@@ -25,7 +26,7 @@ function segment(b,a,d,width,c){
 function environment(shot){
  const bg=Buffer.alloc(W*H*3),loc=shot.location||'city',seed=hash(loc)
  const rnd=i=>((Math.imul(seed+i,1664525)+1013904223)>>>0)%1000/1000
- const room=['room','kitchen'].includes(loc),city=['city','street','village','castle','tower','storm','commission','foundation','marble','dome','inlay','taj'].includes(loc)
+ const room=['room','kitchen','library','workshop','classroom','bakery','office'].includes(loc),city=['city','street','village','castle','tower','storm','commission','foundation','marble','dome','inlay','taj'].includes(loc)
  const colors={forest:[0x567b8b,0x293e36],meadow:[0x92b2c3,0x507044],snow:[0xa7c9d4,0xc2d6df],desert:[0xe1a16c,0xa26a49],beach:[0x76b4cb,0xc0a37c],cave:[0x24243a,0x48404a]}
  const [sky,ground]=colors[loc]||[room?0x766478:0x344c74,room?0x66554d:0x424756]
  const tint={day:20,dusk:0,night:-24,fire:-8}[shot.lighting||'dusk']
@@ -43,25 +44,29 @@ function environment(shot){
   for(let i=0;i<11;i++){const x=i*43-40,h=80+rnd(i)*235;rect(bg,x,460-h,40,h,shade(sky,-22));mid.push({x,h,w:33+rnd(i+20)*14})}
  }else if(loc==='cave'){
   for(let i=0;i<13;i++){const x=i*32,h=60+rnd(i)*210;poly(bg,[[x-23,0],[x+32,0],[x+8,h]],shade(sky,-17));poly(bg,[[x-12,460],[x+30,460],[x,370-rnd(i+6)*70]],shade(ground,-27))}
- }else if(loc==='beach'){rect(bg,0,330,W,130,0x3d819c);for(let i=0;i<30;i++)rect(bg,rnd(i)*W,340+rnd(i+4)*112,12+rnd(i+9)*45,2,0x91c7ce)}
+ }else if(['beach','harbor'].includes(loc)){rect(bg,0,330,W,130,0x3d819c);for(let i=0;i<30;i++)rect(bg,rnd(i)*W,340+rnd(i+4)*112,12+rnd(i+9)*45,2,0x91c7ce)}
  else {
   for(let i=0;i<9;i++){const x=i*55-60,h=80+rnd(i)*185;poly(bg,[[x,460],[x+45,460-h],[x+110,460]],shade(ground,-12))}
   if(loc==='forest'||loc==='snow')for(let i=0;i<7;i++)mid.push({x:i*65-25,h:120+rnd(i)*120,w:50})
   if(loc==='desert')for(let i=0;i<4;i++)mid.push({x:i*99,h:35+rnd(i)*55,w:36})
  }
  for(let i=0;i<180;i++){const y=465+rnd(i+90)*175,x=rnd(i+14)*W;rect(bg,x,y,2+(y-460)/25,1,shade(ground,(i%2?1:-1)*18))}
+ decorate(bg,shot,rect,ellipse,segment)
  return {bg,mid,room,city,ground}
 }
 function person(b,p,ch,t,shot,index){
  const stable=hash(ch.id||String(index)),fallback=stable%2?0x324f78:0x883e54,skin=ch.skin?parseInt(ch.skin.slice(1),16):0xe2aa89,cloth=ch.outfit?parseInt(ch.outfit.slice(1),16):fallback,hair=ch.hair?parseInt(ch.hair.slice(1),16):0x161d2d,eyes=ch.eyes?parseInt(ch.eyes.slice(1),16):0xedd6b5
- const width={slim:18,athletic:24,stocky:29}[ch.build]||22
+ const profile=shot.view==='left'||shot.view==='right',dir=shot.view==='left'?-1:1
+ const task=shot.interaction?.actor===ch.id?shot.interaction:null
+ const width=(profile?.72:1)*({slim:18,athletic:24,stocky:29}[ch.build]||22)
  const walk=['walk','run','dash'].includes(p.action),cycle=t*(p.action==='walk'?4.5:8),step=walk?Math.sin(cycle):0
  const jump=p.action==='jump'?55*Math.sin(Math.PI*p.phase):0,fall=p.action==='fall'?p.phase*55:0
  const x=p.x-(p.hit||0)*p.side*10,y=p.y-jump
  const breath=Math.sin(t*3)*1.5
  const hip=[x,y-54+Math.abs(step)*3+fall],shoulder=[x+p.side*(p.strike*13+(p.action==='dodge'?-12:0)),hip[1]-48+breath]
  const head=[shoulder[0],shoulder[1]-24]
- ellipse(b,p.x,p.y+3,25,6,0x242633)
+ const shadow=shot.lighting==='fire'?Math.sin(t*6)*9:shot.lighting==='day'?-15:8
+ ellipse(b,p.x+shadow,p.y+3,31+jump*.12,6,0x242633)
  const custom=shot.keyframes?.filter(k=>k.actor===ch.id)
  const angles=custom?.length?interpolate(custom,t):null
  const chain=(root,target,l1,l2,bend,c,w,idx)=>{
@@ -73,7 +78,8 @@ function person(b,p,ch,t,shot,index){
  for(let i of [-1,1]){
   const root=[hip[0]+i*9,hip[1]],lift=walk?Math.max(0,step*i)*14:0
   const kick=p.action==='kick'&&i===1?p.strike:0
-  const foot=[root[0]+i*step*11+p.side*kick*58,y-lift-kick*74]
+  const [dx,dy]=walk?stride(p.travel||0,i):[0,0]
+  const foot=[root[0]+dx+p.side*kick*58,y-dy-kick*74]
   const end=chain(root,foot,29,29,i,shade(cloth,-32),12,i===-1?4:6)
   rect(b,end[0]-7,end[1]-3,19,7,0x202432);rect(b,end[0]-7,end[1]+3,19,2,0x777987)
  }
@@ -82,13 +88,43 @@ function person(b,p,ch,t,shot,index){
  poly(b,[[shoulder[0]-width+3,shoulder[1]],[shoulder[0]+width-3,shoulder[1]],[hip[0]+12,hip[1]],[hip[0]-12,hip[1]]],cloth)
  segment(b,[shoulder[0]-width+7,shoulder[1]+4],[hip[0]-6,hip[1]-4],5,shade(cloth,28))
  rect(b,hip[0]-14,hip[1]-4,28,5,0x292b38)
+ const accent=shade(cloth,45)
+ for(let j=0;j<4;j++)rect(b,x-9,hip[1]-37+j*8,3,3,accent)
+ if(ch.accessory==='apron'||ch.accessory==='vest'){
+  const c=ch.accessory==='apron'?0xd3ac74:0x433248
+  rect(b,x-13,hip[1]-39,26,42,c);rect(b,x-9,hip[1]-18,18,11,shade(c,-35))
+  rect(b,x-9,hip[1]-18,18,2,shade(c,24))
+ }
+ if(ch.accessory==='scarf'){
+  rect(b,x-16,shoulder[1]-6,32,9,0xb7473a)
+  segment(b,[x-15,shoulder[1]],[x-35,shoulder[1]+12+6*Math.sin(t*5)],6,0xdc6040)
+ }
  for(let i of [-1,1]){
   const root=[shoulder[0]+i*width,shoulder[1]+3]
   const gesture=p.action==='talk'?Math.sin(t*4+i)*10:p.action==='transform'?Math.sin(t*3)*12:0
-  const active=i===p.side
+  const active=i===p.side&&p.action!=='kick'
   const guard=['block','standoff','clash','punch','finisher','kick'].includes(p.action)
   const target=[root[0]+i*(guard?8:5)+p.side*(active?p.strike*55:0)+gesture,root[1]+(p.action==='transform'?-23:guard?4:39)-(active?p.strike*4:0)+(walk?i*step*9:0)]
+  if(task&&i===dir){
+   const [gx,gy]=grip(task.kind,t,shot.duration)
+   target[0]=x+dir*gx;target[1]=root[1]+gy
+  }
   const end=chain(root,target,24,24,i,skin,10,i===-1?0:2)
+  segment(b,root,[root[0]+(end[0]-root[0])*.27,root[1]+(end[1]-root[1])*.27],14,shade(cloth,-8))
+  if(task&&i===dir){
+   const [hx,hy]=end,u=t/shot.duration
+   const draw=(id,x,y)=>require('./assets.cjs').drawProps(b,{props:[{id,x,y}]},t,rect,true)
+   if(task.kind==='stir'){
+    draw(task.prop,x,443);segment(b,end,[x+8*Math.sin(t*5),427],4,0xb7804c)
+   }else if(task.kind==='crack'&&u>.45){
+    for(const sign of [-1,1])ellipse(b,hx+sign*11,hy-7,7,6,0xffefd9)
+    ellipse(b,hx,Math.min(427,hy+140*(u-.45)),6,5,0xffb52e)
+   }else{
+    draw(task.prop,hx,hy+6)
+    if(task.kind==='pour'&&u>.25&&u<.76)segment(b,[hx-13,hy-3],[x-24,426],4,0xffd08d)
+    if(task.kind==='open'&&u>.35)rect(b,hx-20,hy-15,40,12,0xffefd9)
+   }
+  }
   ellipse(b,end[0],end[1],6,5,shade(skin,10))
  }
  rect(b,head[0]-6,head[1]+13,12,15,shade(skin,-22))
@@ -99,10 +135,16 @@ function person(b,p,ch,t,shot,index){
  const style=ch.hairstyle||'spiky'
  if(style==='spiky')for(let i=0;i<5;i++)poly(b,[[head[0]-19+i*8,head[1]-13],[head[0]-17+i*8,head[1]-28-(i%2)*5],[head[0]-7+i*8,head[1]-13]],hair)
  if(style==='long'){rect(b,head[0]-19,head[1]-10,6,32,hair);rect(b,head[0]+13,head[1]-10,6,32,hair)}
+ if(ch.accessory==='cap'){
+  rect(b,head[0]-20,head[1]-26,40,13,0x315977);rect(b,head[0]-19+dir*6,head[1]-15,40,5,0x6295ac)
+ }
+ if(shot.view==='back'){ellipse(b,head[0],head[1]-3,19,22,hair);return}
+ if(profile){head[0]+=dir*8;rect(b,head[0]+dir*10,head[1],5,5,skin)}
  const emotion=expressionAt(shot,ch.id,t,p.hit?'fear':['punch','kick','clash','finisher','transform'].includes(p.action)?'angry':'neutral')
  const blink=Math.sin((t+stable%7)*1.9)>.99
  for(let i of [-1,1]){
-  const ex=head[0]+i*8
+  if(profile&&i!==dir)continue
+  const ex=head[0]+i*7
   rect(b,ex-4,head[1]-6,8,blink?1:emotion==='fear'||emotion==='surprised'?6:4,0x312c36)
   if(!blink)rect(b,ex-1,head[1]-5,3,3,p.action==='transform'?0xff544b:eyes)
   segment(b,[ex-4,head[1]-10+(emotion==='angry'?i*2:0)],[ex+4,head[1]-10-(emotion==='angry'?i*2:emotion==='sad'?i*2:0)],2,hair)
@@ -112,7 +154,9 @@ function person(b,p,ch,t,shot,index){
  const shape=speaking?mouth.shape:'closed'
  const amp=speaking?mouth.open:0
  const mw=shape==='round'?4:shape==='wide'?10:7
+ 
  ellipse(b,head[0],head[1]+10,mw/2,Math.max(1,amp*5),0x673943)
+ if(shape==='teeth')rect(b,head[0]-3,head[1]+8,6,2,0xffefd9)
  if(emotion==='happy'&&!amp)rect(b,head[0]-4,head[1]+9,8,2,0xf1cab1)
  if(emotion==='sad'&&!amp){rect(b,head[0]-4,head[1]+11,2,2,0x673943);rect(b,head[0]+3,head[1]+11,2,2,0x673943)}
  if(emotion==='fear'&&!amp)rect(b,head[0]-3,head[1]+9,6,4,0x673943)
@@ -134,13 +178,15 @@ function scene(shot){
   }
   const people=staging(shot,t,cast.length)
   if(shot.action!=='landscape')people.forEach((p,i)=>person(b,p,cast[i],t,shot,i))
-  if(shot.props?.length)require("./assets.cjs").drawProps(b,shot,t,rect)
+  if(shot.props?.length||shot.interaction)require("./assets.cjs").drawProps(b,{...shot,props:shot.props||[]},t,rect)
   const delta=Math.min(...hits.map(h=>Math.abs(t-h)),Infinity)
   if(delta<.2){
    const r=12+delta*190;const attacker=people.find(p=>p.strike>.1),victim=people.find(p=>p.hit>.1)||people.find(p=>p!==attacker);const cx=attacker&&victim?(attacker.x+victim.x)/2:180,cy=attacker?.action==='kick'?438:405;for(let i=0;i<14;i++){const a=i*Math.PI/7;segment(b,[cx+Math.cos(a)*r*.4,cy+Math.sin(a)*r*.4],[cx+Math.cos(a)*r,cy+Math.sin(a)*r],3,i%2?0xffc86e:0xfff3d0)}
   }
   for(const effect of shot.effects||[])for(let i=0;i<56;i++){
    const x=((i*73+Math.floor(t*(effect==='rain'?62:12)))%W+W)%W,y=((i*113+Math.floor(t*(effect==='rain'?260:-45)))%H+H)%H
+   if(effect==='snow'||effect==='leaves')rect(b,x+Math.sin(i+t)*6,(H-y)%H,4,3,effect==='snow'?0xf7faff:0xd6a154)
+   if(effect==='sparks'&&y>290)rect(b,x,y,2,6,0xffc768)
    if(effect==='rain')segment(b,[x,y],[x-4,y+12],1,0x91afc7)
    if(effect==='fire'&&y>385)rect(b,x,y,3,5,i%2?0xffae56:0xc64d34)
    if(effect==='smoke'&&y>200)ellipse(b,x,y,5,3,0x656474)
@@ -150,8 +196,8 @@ function scene(shot){
   // Foreground silhouettes travel faster than midground when panning.
   if(!room)for(let i=0;i<5;i++){const x=((i*91-pan*1.6)%W+W)%W;rect(b,x,592,6,48,shade(ground,-28));rect(b,x-9,587,24,11,shade(ground,-18))}
   const out=output||Buffer.allocUnsafe(b.length)
-  const z=shot.camera==='close'?1.42:shot.camera==='push'?1+.16*u:shot.camera==='pull'?1+.16*(1-u):shot.camera==='track'?1.16:1
-  const focal=shot.camera==='track'&&people.length?people.reduce((sum,p)=>sum+p.x,0)/people.length:180,shake=delta<.12?Math.sin(t*130)*3:0
+  const z=shot.camera==='portrait'?1.85:shot.camera==='orbit'?1.32+.12*Math.sin(u*Math.PI):shot.camera==='close'?1.42:shot.camera==='push'?1+.16*u:shot.camera==='pull'?1+.16*(1-u):shot.camera==='track'?1.16:1
+  const focal=shot.camera==='orbit'?180+30*Math.sin(2*Math.PI*u):shot.camera==='track'&&people.length?people.reduce((sum,p)=>sum+p.x,0)/people.length:180,shake=delta<.12?Math.sin(t*130)*3:0
   if(z===1&&focal===180&&pan===0&&shake===0){b.copy(out);return out}
   for(let x=0;x<W;x++)cols[x]=3*clamp(Math.floor(focal+(x-180)/z+pan*.35+shake),0,W-1)
   for(let y=0;y<H;y++){const row=clamp(Math.floor(440+(y-440)/z),0,H-1)*W*3;for(let x=0;x<W;x++){const src=row+cols[x],dst=(y*W+x)*3;out[dst]=b[src];out[dst+1]=b[src+1];out[dst+2]=b[src+2]}}

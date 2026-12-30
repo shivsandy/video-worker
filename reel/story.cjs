@@ -3,8 +3,9 @@ const {characters,props}=require('./assets.cjs')
 const {actions}=require('./motion.cjs')
 const {profile}=require('./profiles.cjs')
 const {estimatedBytes}=require('./admission.cjs')
-const locations=[...places,'city','street','room','kitchen']
-const catalog={characters,props,locations,actions}
+const {settings,interactions,accessories,views}=require('./stage.cjs')
+const locations=[...settings,...places,'city','street','room','kitchen']
+const catalog={interactions,accessories,views,characters,props,locations,actions}
 const fail=message=>{throw new InputError(message)}
 function draft(input,warnings){
  const prompt=input.prompt
@@ -20,7 +21,7 @@ function draft(input,warnings){
  if(n<1||n>18||n*2>duration)fail('Choose 1–18 scenes with at least two seconds each.')
  if(n!==lines.length)warnings.push('Check scene allocation. Extra shots are silent and long sections are grouped.')
  if(/fly|flying|spaceship|planet|underwater|dinosaur|driv(e|ing)/i.test(prompt))warnings.push('Requested setting or motion has no dedicated asset. Edit the suggested shots.')
- if(cake||/pick up|hammer|pour|stir|mixing/i.test(prompt))warnings.push('Props are staged sprites. Hands do not manipulate them.')
+ if(!tutorial&&/pick up|hammer|pour|stir|mixing/i.test(prompt))warnings.push('Props are staged sprites. Hands do not manipulate them.')
  if(input.characters!=null&&!Array.isArray(input.characters))fail('Use a character array.')
  const cast=input.characters?.length?structuredClone(input.characters):[]
  if(!Array.isArray(cast))fail('Use a character array.')
@@ -45,7 +46,13 @@ function draft(input,warnings){
   if(!taj){
    if(speaker)shot.speaker=speaker
    shot.props=props.filter(p=>line.toLowerCase().includes(p)).slice(0,4).map(id=>({id}))
-   if(cake&&!shot.props.length)shot.props=[{id:i===n-1?'cake':'bowl'}]
+   if(tutorial&&cast[0]){
+    const kind=['lift','crack','pour','stir','hold','hold'][Math.min(i,5)]
+    shot.interaction={actor:cast[0].id,kind,prop:i===1?'egg':i===3?'bowl':i>=4?'cake':'bowl'}
+    shot.props=i===1||i===2?[{id:'bowl',x:156}]:i===5?[{id:'cake'}]:[]
+    if(i===5)delete shot.interaction
+   }else if(/hammer/i.test(line)){shot.interaction={actor:cast[0].id,kind:'hammer',prop:'hammer'};shot.props=[]}
+   if(cake&&!tutorial&&!shot.props.length)shot.props=[{id:i===n-1?'cake':'bowl'}]
   }
   return shot
  })
