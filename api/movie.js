@@ -80,6 +80,7 @@ async function cancel(body){
 }
 async function capacity(story){
  const space=await usage(store())
+ if(!Number.isSafeInteger(space.used_bytes)||space.used_bytes<0||!Number.isSafeInteger(space.budget_bytes))throw Error('Storage counters unavailable')
  const reserve=story.cache_scenes?8000000:0
  if(space.state==='paused'||space.used_bytes+estimatedBytes(profile(story.quality).kbps,story.duration)+reserve+(slots-1)*(maxExport+8000000)>space.budget_bytes*.95)
   throw new InputError('Storage budget reached. Download and delete older reels or try preview.')

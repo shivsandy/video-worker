@@ -21,3 +21,17 @@ test('preview renders props, rejects invalid input and creates no jobs',()=>{
  b.scenes[0].props=[{id:'invalid'}];assert.throws(preview,/props/)
  assert.throws(()=>draft('20 scenes'),/scenes/)
 })
+test('brief continuity, excludes eggs, enforces exact timing',()=>{
+ const r=draft('Create a one-minute battle between Ember and Quill in a rainy city at night with a truce.')
+ const b=r.storyboard
+ assert.deepEqual(b.characters.map(x=>x.id),['ember','quill'])
+ assert.equal(b.scenes.length,6)
+ assert.ok(b.scenes.every(x=>x.dialogue.length&&x.effects.includes('rain')&&x.lighting==='night'))
+ assert.ok(b.scenes.some(s=>s.moves?.length))
+ assert.equal(r.direction.memory.at(-1).after,'truce')
+ assert.ok(!JSON.stringify(draft('Explain how to bake a cake without eggs').storyboard.scenes).includes('egg'))
+ const d=draft('Two friends discuss work on a street. 3 scenes. Scene one lasts 8 seconds. Scene two lasts 12 seconds. Scene three lasts 16 seconds.',36)
+ assert.deepEqual(d.storyboard.scenes.map(s=>s.duration),[8,12,16])
+ assert.throws(()=>draft('Battle 3 scenes 12 seconds each',60),/total/)
+ assert.equal(draft('Supernatural anime duel on a rooftop',15).storyboard.duration,15)
+})

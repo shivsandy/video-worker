@@ -42,7 +42,7 @@ async function render(story,dir,report=async()=>{},checkpoint,cache){
     await new Promise((resolve,reject)=>child.stdin.write(pixels,e=>e?reject(e):resolve()))
     if(f+1===shot.duration*fps)previous=Buffer.from(pixels)
     frames++
-    if(Date.now()-last>=4000){
+    if(Date.now()-last>=8000){
      await report(frames)
      last=Date.now()
     }

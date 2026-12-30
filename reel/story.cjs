@@ -10,6 +10,8 @@ const fail=message=>{throw new InputError(message)}
 function draft(input,warnings){
  const prompt=input.prompt
  if(typeof prompt!=='string'||!prompt.trim()||prompt.length>4000)fail('Provide 1–4000 characters.')
+ const directed=require('./screenplay.cjs').compile(input,locations,warnings)
+ if(directed)return directed
  const duration=input.duration??Number(prompt.match(/\b(\d+)\s*(?:seconds?|s)\b/i)?.[1]||60)
  const count=prompt.match(/\b(\d+)\s+scenes?\b/i)
  const taj=/taj mahal/i.test(prompt),cake=/cake|baking/i.test(prompt)
@@ -17,6 +19,8 @@ function draft(input,warnings){
  let lines=prompt.trim().split(/\n+|(?<=[.!?])\s+/).filter(Boolean)
  if(tutorial)lines=['Start with flour and sugar.','Break eggs into a bowl.','Mix in softened butter.','Stir the batter until smooth.','Bake until golden.','Let the cake cool before serving.']
  if(taj&&lines.length===1)lines=['A monument was commissioned in Agra.','Workers prepared the foundation.','White marble arrived at the site.','Builders raised the dome.','Artisans added intricate inlay.','The Taj Mahal stood complete.']
+ const eggFree=tutorial&&/egg.free|without eggs?|no eggs?|vegan/i.test(prompt)
+ if(eggFree)lines[1]='Mash a ripe banana for binding.'
  const n=count?Number(count[1]):lines.length
  if(n<1||n>18||n*2>duration)fail('Choose 1–18 scenes with at least two seconds each.')
  if(n!==lines.length)warnings.push('Check scene allocation. Extra shots are silent and long sections are grouped.')
@@ -48,8 +52,8 @@ function draft(input,warnings){
    shot.props=props.filter(p=>line.toLowerCase().includes(p)).slice(0,4).map(id=>({id}))
    if(tutorial&&cast[0]){
     const kind=['lift','crack','pour','stir','hold','hold'][Math.min(i,5)]
-    shot.interaction={actor:cast[0].id,kind,prop:i===1?'egg':i===3?'bowl':i>=4?'cake':'bowl'}
-    shot.props=i===1||i===2?[{id:'bowl',x:156}]:i===5?[{id:'cake'}]:[]
+    shot.interaction={actor:cast[0].id,kind:eggFree&&i===1?'stir':kind,prop:i===1&&!eggFree?'egg':i===3?'bowl':i>=4?'cake':'bowl'}
+    shot.props=i===1&&!eggFree||i===2?[{id:'bowl',x:156}]:i===5?[{id:'cake'}]:[]
     if(i===5)delete shot.interaction
    }else if(/hammer/i.test(line)){shot.interaction={actor:cast[0].id,kind:'hammer',prop:'hammer'};shot.props=[]}
    if(cake&&!tutorial&&!shot.props.length)shot.props=[{id:i===n-1?'cake':'bowl'}]
@@ -81,6 +85,6 @@ function inspect(operation,input={}){
   for(let i=0,j=0;i<rgb.length;i+=3,j+=4){png.data[j]=rgb[i];png.data[j+1]=rgb[i+1];png.data[j+2]=rgb[i+2];png.data[j+3]=255}
   return {scene_index:index,at,png:PNG.sync.write(png).toString('base64')}
  }
- return {valid:true,warnings,estimate,storyboard:{prompt:board.prompt,mode:story.mode,duration:story.duration,quality,characters:board.characters||[],scenes:board.scenes||story.shots.map(({duration,location,action,camera,subtitle})=>({duration,location,action,camera,subtitle}))}}
+ return {valid:true,warnings,estimate,direction:board.direction,storyboard:{prompt:board.prompt,mode:story.mode,duration:story.duration,quality,characters:board.characters||[],scenes:board.scenes||story.shots.map(({duration,location,action,camera,subtitle})=>({duration,location,action,camera,subtitle}))}}
 }
 module.exports={inspect}
