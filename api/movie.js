@@ -6,7 +6,7 @@ const {render}=require('../reel/encode.cjs')
 const {plan,places,InputError}=require('../reel/plan.cjs')
 
 const {profile}=require('../reel/profiles.cjs')
-const {usage,history,remove,mediaPath,jobPath}=require('../reel/storage.cjs')
+const {usage,history,remove,cleanup,mediaPath,jobPath}=require('../reel/storage.cjs')
 const {randomUUID,timingSafeEqual,createHash}=require('node:crypto')
 const {acquire,release,maxExport,estimatedBytes,slots}=require('../reel/admission.cjs')
 const hash=value=>createHash('sha256').update(typeof value==='string'?value:'').digest()
@@ -184,6 +184,8 @@ module.exports=async(req,res)=>{
   const kinds=[body.operation,body.job_id!==undefined&&body.operation!=='delete'?body.job_id:undefined,body.retry_job_id,body.story].filter(v=>v!==undefined)
   if(kinds.length!==1)throw new InputError('Choose exactly one render, lookup, retry or storage operation.')
   if(body.operation==='usage')return res.status(200).json(await usage(store()))
+  if(body.operation==='cleanup_preview')return res.status(200).json(await cleanup(store(),readJson,false))
+  if(body.operation==='cleanup'){if(body.confirm!==true)throw new InputError('Confirm cleanup after preview.');return res.status(200).json(await cleanup(store(),readJson,true,body.cleanup_token))}
   if(body.operation==='list')return res.status(200).json(await history(store(),readJson,body.offset??0))
   if(body.operation==='delete')return res.status(200).json(await remove(store(),body.job_id,body.created,body.confirm))
   if(body.operation!==undefined)throw new InputError('Unknown operation.')

@@ -1,10 +1,16 @@
-target
-.vercel
-.env
-.env.local
-*.log
-
-.vercel
-node_modules/
-
+/target/
+/.vercel/
+/node_modules/
 .env*
+!.env.example
+*.log
+# Local renderer outputs (never ignore committed reel/ artwork).
+/reel.mp4
+/captions.srt
+/sample.mp3
+/mix.raw
+/DejaVuSans-Bold.ttf
+/fonts.conf
+/*.cache-9
+/phase3-demo/
+/Reels/

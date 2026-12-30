@@ -1,4 +1,4 @@
-const fs=require('node:fs'),path=require('node:path'),{spawn}=require('node:child_process')
+const fs=require('node:fs'),{spawn}=require('node:child_process')
 const ff=require('@ffmpeg-installer/ffmpeg').path
 const {scene}=require('./scene.cjs')
 async function render(story,dir,report=async()=>{},checkpoint){

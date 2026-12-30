@@ -13,8 +13,10 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci
+      - run: npm audit --audit-level=high
       - run: node --test test/jobs.test.cjs
       - run: node --test test/admission.test.cjs
+      - run: node --test test/storage-cleanup.test.cjs
       - run: node --test test/phase2.test.cjs
       - run: node --test test/phase3.test.cjs
       - run: node --test test/procedural.test.cjs

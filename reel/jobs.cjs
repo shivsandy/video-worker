@@ -35,13 +35,14 @@ function progress(job,frames,started,now=Date.now()){
   estimated_remaining_seconds:frames?Math.ceil((now-started)*(total-frames)/frames/1000):null}
 }
 function problem(e){
- if(e?.constructor?.name==='BusyError')return {error_code:'RENDER_BUSY',retryable:true,error:e.message}
- if(e.message.startsWith('Storage budget'))return {error_code:'STORAGE_BUDGET',retryable:false,error:e.message}
- if(e instanceof InputError||/^(Shorten narration|Speech exceeds)/.test(e.message))
-  return {error_code:'INVALID_INPUT',retryable:false,error:e.message}
- if(/quota|capacity|too many|payment/i.test(e.message))
+ const message=String(e?.message??e??'Unknown error')
+ if(e?.constructor?.name==='BusyError')return {error_code:'RENDER_BUSY',retryable:true,error:message}
+ if(message.startsWith('Storage budget'))return {error_code:'STORAGE_BUDGET',retryable:false,error:message}
+ if(e instanceof InputError||/^(Shorten narration|Speech exceeds)/.test(message))
+  return {error_code:'INVALID_INPUT',retryable:false,error:message}
+ if(/quota|capacity|too many|payment/i.test(message))
   return {error_code:'USAGE_LIMIT',retryable:true,error:'Usage limit reached. Check available quota before retrying.'}
- if(/blob|store|storage/i.test(e.name+' '+e.message))
+ if(/blob|store|storage/i.test(String(e?.name??'')+' '+message))
   return {error_code:'STORAGE_ERROR',retryable:true,error:'Private storage unavailable. Check the worker storage connection.'}
  return {error_code:'RENDER_ERROR',retryable:true,error:'Video processing failed. Retry the job or shorten the sequence.'}
 }

@@ -2,11 +2,11 @@
   "private": true,
   "dependencies": {
     "@ffmpeg-installer/ffmpeg": "1.1.0",
-    "@vercel/blob": "^3.0.1",
-    "@vercel/functions": "^4.0.8",
+    "@vercel/blob": "3.0.1",
+    "@vercel/functions": "4.0.9",
     "dejavu-fonts-ttf": "2.37.3",
     "mespeak": "2.0.2",
-    "node-edge-tts": "^1.2.12",
+    "node-edge-tts": "1.2.12",
     "pngjs": "7.0.0"
   },
   "devDependencies": {

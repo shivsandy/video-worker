@@ -1,0 +1,11 @@
+test/
+tools/
+*.log
+/reel.mp4
+/captions.srt
+/sample.mp3
+/mix.raw
+/fonts.conf
+/*.cache-9
+/phase3-demo/
+Reels/
