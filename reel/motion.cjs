@@ -30,6 +30,7 @@ function moveAt(shot,t){
  return {action,phase:attacks.includes(action)?(t*(action==='finisher'?.7:1.25))%1:t%1}
 }
 function impactTimes(shot){
+ if(shot.explicitCast&&shot.cast.length<2||shot.cast?.length===1)return []
  if(shot.moves)return shot.moves.filter(m=>attacks.includes(m.action)).map(m=>m.at+m.duration*.5)
  if(!attacks.includes(shot.action))return []
  const period=1/(shot.action==='finisher'?.7:1.25),out=[]
@@ -42,14 +43,21 @@ function staging(shot,t,count){
  const near=hit?Math.sin(Math.PI*p):0
  const attacker=move.actor?shot.cast?.findIndex(c=>c.id===move.actor):0
  const victim=move.target?shot.cast?.findIndex(c=>c.id===move.target):1
+ const baseAt=i=>count===1?180:count===2?112+i*136:60+i*240/(count-1)
+ const approach=hit&&victim>=0&&victim<count?Math.max(0,Math.abs(baseAt(victim)-baseAt(attacker))-70):0
  return Array.from({length:count},(_,i)=>{
   const direction=victim<0||attacker<victim?1:-1
   const side=i===attacker?direction:i===victim?-direction:i%2?-1:1
-  const base=count===1?180:count===2?112+i*136:60+i*240/(count-1)
+  const base=baseAt(i)
   const moving=['walk','run','dash'].includes(move.action)
   const action=hit?(i===attacker?move.action:i===victim?(p<.49?'block':'dodge'):'idle'):move.actor&&i!==attacker?'idle':move.action
-  const x=base+(count===1&&moving?lerp(-110,110,t/shot.duration):0)+(hit&&i===attacker?side*near*35:hit&&i===victim?-side*near*10:0)
-  return {x,y:500,side,action,phase:p,strike:i===attacker?strike:0,hit:i===victim&&p>=.48&&p<.75?strike:0}
+  // Group travel leaves safe margins; scripted attacks close the actual actor-target gap.
+  const travel=moving&&!move.actor?lerp(-1,1,clamp(t/shot.duration,0,1))*(count===1?110:count===2?66:24):moving&&i===attacker?side*Math.sin(Math.PI*p)*28:0
+  const x=base+travel+(hit&&i===attacker?side*near*approach:hit&&i===victim?-side*strike*8:0)
+  return {x,y:500,side:moving&&!move.actor?1:side,action,phase:p,strike:i===attacker?strike:0,hit:i===victim&&p>=.48&&p<.75?strike:0}
  })
 }
-module.exports={actions,attacks,clamp,smooth,lerp,interpolate,ik,moveAt,impactTimes,staging}
+function expressionAt(shot,id,t,fallback){
+ return shot.expressions?.find(e=>e.actor===id&&t>=e.at&&t<e.at+e.duration)?.expression||shot.expression||fallback
+}
+module.exports={expressionAt,actions,attacks,clamp,smooth,lerp,interpolate,ik,moveAt,impactTimes,staging}

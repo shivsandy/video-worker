@@ -42,3 +42,35 @@ test('choreography, lighting and camera visibly change deterministic frames',()=
  assert.notDeepEqual(a,scene({...shot,camera:'static'})(48))
  assert.notDeepEqual(a,scene({...shot,lighting:'day'})(48))
 })
+test('group travel moves both characters and attacks close the actor-target gap',()=>{
+ const walking={duration:10,action:'walk',cast:[{id:'a'},{id:'b'}]}
+ const start=staging(walking,0,2),end=staging(walking,9,2)
+ assert.ok(end.every((p,i)=>p.x>start[i].x+90))
+ assert.equal(start[1].x-start[0].x,end[1].x-end[0].x)
+ const shot={duration:10,cast:[{id:'a'},{id:'b'}],moves:[{actor:'a',target:'b',action:'punch',at:1,duration:2},{actor:'b',target:'a',action:'kick',at:5,duration:2}]}
+ for(const time of [2,6]){
+  const poses=staging(shot,time,2)
+  assert.ok(Math.abs(poses[1].x-poses[0].x)<90)
+  assert.ok(poses[0].x<poses[1].x)
+ }
+})
+test('actor expression cues are validated, independent and time bounded',()=>{
+ const {expressionAt}=require('../reel/motion.cjs')
+ const input=structuredClone(fixture)
+ input.shots[0].expressions=[{actor:'a',at:0,duration:2,expression:'sad'},{actor:'b',at:0,duration:3,expression:'happy'},{actor:'a',at:2,duration:2,expression:'fear'}]
+ const shot=plan(input).shots[0]
+ assert.equal(expressionAt(shot,'a',1,'neutral'),'sad')
+ assert.equal(expressionAt(shot,'b',1,'neutral'),'happy')
+ assert.equal(expressionAt(shot,'a',2,'neutral'),'fear')
+ assert.equal(expressionAt(shot,'b',4,'neutral'),'neutral')
+ assert.notDeepEqual(scene(shot)(24),scene({...shot,expressions:[]})(24))
+ const bad=structuredClone(input);bad.shots[0].expressions[2].at=1
+ assert.throws(()=>plan(bad),/overlapping/)
+})
+test('explicit empty cast renders without default characters or tracking error',()=>{
+ const input=structuredClone(fixture)
+ input.shots[0]={location:'room',duration:5,action:'talk',characters:[],camera:'track'}
+ const shot=plan(input).shots[0],f=scene(shot)
+ assert.equal(f(24).length,360*640*3)
+ assert.notDeepEqual(f(24),scene({...shot,explicitCast:false})(24))
+})

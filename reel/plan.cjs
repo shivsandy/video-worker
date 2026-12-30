@@ -81,7 +81,7 @@ function plan(story,art={}){
   check(s.captions==null||typeof s.captions==='boolean',label+'captions must be boolean.')
   if(s.captions===false)extra.captions=false
   if(s.transition!=null){check(['cut','fade','wipe'].includes(s.transition),label+'unsupported transition.');extra.transition=s.transition}
-  if(!procedural)check(s.dialogue==null&&s.moves==null&&s.keyframes==null&&s.expression==null&&s.lighting==null,label+'advanced controls need procedural mode.')
+  if(!procedural)check(s.dialogue==null&&s.moves==null&&s.keyframes==null&&s.expression==null&&s.expressions==null&&s.lighting==null,label+'advanced controls need procedural mode.')
   if(procedural){
    const ids=s.characters??cast.map(ch=>ch.id)
    check(Array.isArray(ids)&&ids.length<=4&&new Set(ids).size===ids.length&&ids.every(id=>cast.some(ch=>ch.id===id)),label+'unknown or duplicate character.')
@@ -114,6 +114,15 @@ function plan(story,art={}){
      return {at:m.at,duration:m.duration,actor:m.actor,target:m.target,action:m.action}
     })
    }
+   if(s.expressions!=null){
+    check(Array.isArray(s.expressions)&&s.expressions.length<=32,label+'use at most 32 expression cues.')
+    const ends=Object.create(null)
+    extra.expressions=s.expressions.map(e=>{
+     check(e&&ids.includes(e.actor)&&emotions.includes(e.expression)&&Number.isFinite(e.at)&&Number.isFinite(e.duration)&&e.at>=(ends[e.actor]??0)&&e.duration>=.25&&e.at+e.duration<=len,label+'invalid or overlapping actor expression cue.')
+     ends[e.actor]=e.at+e.duration
+     return {actor:e.actor,at:e.at,duration:e.duration,expression:e.expression}
+    })
+   }
    if(s.keyframes!=null){
     check(Array.isArray(s.keyframes)&&s.keyframes.length<=64,label+'maximum 64 keyframes.')
     const last=Object.create(null)
@@ -123,7 +132,7 @@ function plan(story,art={}){
      return {actor:k.actor,time:k.time,angles:k.angles}
     })
    }
-   Object.assign(extra,{expression:s.expression,lighting:s.lighting,procedural:true,cast:ids.map(id=>cast.find(ch=>ch.id===id)),effects,speaker:s.speaker,voice:s.voice||members.find(c=>c.id===s.speaker)?.voice})
+   Object.assign(extra,{expression:s.expression,lighting:s.lighting,procedural:true,cast:ids.map(id=>cast.find(ch=>ch.id===id)),explicitCast:s.characters!=null,effects,speaker:s.speaker,voice:s.voice||members.find(c=>c.id===s.speaker)?.voice})
   }
   return {start,duration:len,location,subtitle,camera,action,...extra}
  })

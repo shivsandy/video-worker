@@ -1,6 +1,6 @@
 // Deterministic layered pixel scene at the native artwork resolution.
 const W=360,H=640
-const {ik,interpolate,staging,impactTimes,clamp}=require('./motion.cjs')
+const {ik,interpolate,staging,impactTimes,clamp,expressionAt}=require('./motion.cjs')
 const shade=(c,n)=>[16,8,0].reduce((v,s)=>v|(clamp((c>>s&255)+n,0,255)<<s),0)
 const hash=(s)=>[...s].reduce((n,c)=>(Math.imul(n,31)+c.charCodeAt(0))>>>0,13)
 function rect(b,x,y,w,h,c){
@@ -57,7 +57,7 @@ function person(b,p,ch,t,shot,index){
  const width={slim:18,athletic:24,stocky:29}[ch.build]||22
  const walk=['walk','run','dash'].includes(p.action),cycle=t*(p.action==='walk'?4.5:8),step=walk?Math.sin(cycle):0
  const jump=p.action==='jump'?55*Math.sin(Math.PI*p.phase):0,fall=p.action==='fall'?p.phase*55:0
- const x=p.x+(p.hit||0)*p.side*10,y=p.y-jump
+ const x=p.x-(p.hit||0)*p.side*10,y=p.y-jump
  const breath=Math.sin(t*3)*1.5
  const hip=[x,y-54+Math.abs(step)*3+fall],shoulder=[x+p.side*(p.strike*13+(p.action==='dodge'?-12:0)),hip[1]-48+breath]
  const head=[shoulder[0],shoulder[1]-24]
@@ -99,11 +99,11 @@ function person(b,p,ch,t,shot,index){
  const style=ch.hairstyle||'spiky'
  if(style==='spiky')for(let i=0;i<5;i++)poly(b,[[head[0]-19+i*8,head[1]-13],[head[0]-17+i*8,head[1]-28-(i%2)*5],[head[0]-7+i*8,head[1]-13]],hair)
  if(style==='long'){rect(b,head[0]-19,head[1]-10,6,32,hair);rect(b,head[0]+13,head[1]-10,6,32,hair)}
- const emotion=shot.expression||(p.hit?'fear':['punch','kick','clash','finisher','transform'].includes(p.action)?'angry':'neutral')
+ const emotion=expressionAt(shot,ch.id,t,p.hit?'fear':['punch','kick','clash','finisher','transform'].includes(p.action)?'angry':'neutral')
  const blink=Math.sin((t+stable%7)*1.9)>.99
  for(let i of [-1,1]){
   const ex=head[0]+i*8
-  rect(b,ex-4,head[1]-6,8,blink?1:4,0x312c36)
+  rect(b,ex-4,head[1]-6,8,blink?1:emotion==='fear'||emotion==='surprised'?6:4,0x312c36)
   if(!blink)rect(b,ex-1,head[1]-5,3,3,p.action==='transform'?0xff544b:eyes)
   segment(b,[ex-4,head[1]-10+(emotion==='angry'?i*2:0)],[ex+4,head[1]-10-(emotion==='angry'?i*2:emotion==='sad'?i*2:0)],2,hair)
  }
@@ -114,13 +114,15 @@ function person(b,p,ch,t,shot,index){
  const mw=shape==='round'?4:shape==='wide'?10:7
  ellipse(b,head[0],head[1]+10,mw/2,Math.max(1,amp*5),0x673943)
  if(emotion==='happy'&&!amp)rect(b,head[0]-4,head[1]+9,8,2,0xf1cab1)
+ if(emotion==='sad'&&!amp){rect(b,head[0]-4,head[1]+11,2,2,0x673943);rect(b,head[0]+3,head[1]+11,2,2,0x673943)}
+ if(emotion==='fear'&&!amp)rect(b,head[0]-3,head[1]+9,6,4,0x673943)
  if(emotion==='surprised'&&!amp)ellipse(b,head[0],head[1]+10,3,4,0x673943)
 }
 function scene(shot){
  const {bg,mid,city,room,ground}=environment(shot)
  const scratch=Buffer.allocUnsafe(bg.length),cols=new Int32Array(W)
- const cast=shot.cast?.length?shot.cast:Array.from({length:['talk','clash','standoff','finisher','transform','punch','kick'].includes(shot.action)?2:1},(_,i)=>({id:'default'+i}))
- const hits=impactTimes(shot)
+ const cast=shot.cast?.length||shot.explicitCast?shot.cast:Array.from({length:['talk','clash','standoff','finisher','transform','punch','kick'].includes(shot.action)?2:1},(_,i)=>({id:'default'+i}))
+ const hits=cast.length>1?impactTimes(shot):[]
  return (f,output)=>{
   bg.copy(scratch)
   const t=f/24,u=clamp(t/shot.duration,0,1),b=scratch
@@ -148,7 +150,7 @@ function scene(shot){
   if(!room)for(let i=0;i<5;i++){const x=((i*91-pan*1.6)%W+W)%W;rect(b,x,592,6,48,shade(ground,-28));rect(b,x-9,587,24,11,shade(ground,-18))}
   const out=output||Buffer.allocUnsafe(b.length)
   const z=shot.camera==='close'?1.42:shot.camera==='push'?1+.16*u:shot.camera==='pull'?1+.16*(1-u):shot.camera==='track'?1.16:1
-  const focal=shot.camera==='track'?people[0].x:180,shake=delta<.12?Math.sin(t*130)*3:0
+  const focal=shot.camera==='track'&&people.length?people.reduce((sum,p)=>sum+p.x,0)/people.length:180,shake=delta<.12?Math.sin(t*130)*3:0
   for(let x=0;x<W;x++)cols[x]=3*clamp(Math.floor(focal+(x-180)/z+pan*.35+shake),0,W-1)
   for(let y=0;y<H;y++){const row=clamp(Math.floor(440+(y-440)/z),0,H-1)*W*3;for(let x=0;x<W;x++){const src=row+cols[x],dst=(y*W+x)*3;out[dst]=b[src];out[dst+1]=b[src+1];out[dst+2]=b[src+2]}}
   return out
