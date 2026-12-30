@@ -183,6 +183,7 @@ module.exports=async(req,res)=>{
   if(!body||typeof body!=='object'||Array.isArray(body))throw new InputError('Send a JSON object.')
   const kinds=[body.operation,body.job_id!==undefined&&body.operation!=='delete'?body.job_id:undefined,body.retry_job_id,body.story].filter(v=>v!==undefined)
   if(kinds.length!==1)throw new InputError('Choose exactly one render, lookup, retry or storage operation.')
+  if(['plan_pixel_story','validate_storyboard','estimate_render_cost','list_pixel_assets','preview_scene'].includes(body.operation))return res.status(200).json(require('../reel/story.cjs').inspect(body.operation,body.input))
   if(body.operation==='usage')return res.status(200).json(await usage(store()))
   if(body.operation==='cleanup_preview')return res.status(200).json(await cleanup(store(),readJson,false))
   if(body.operation==='cleanup'){if(body.confirm!==true)throw new InputError('Confirm cleanup after preview.');return res.status(200).json(await cleanup(store(),readJson,true,body.cleanup_token))}

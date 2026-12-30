@@ -134,6 +134,7 @@ function scene(shot){
   }
   const people=staging(shot,t,cast.length)
   if(shot.action!=='landscape')people.forEach((p,i)=>person(b,p,cast[i],t,shot,i))
+  if(shot.props?.length)require("./assets.cjs").drawProps(b,shot,t,rect)
   const delta=Math.min(...hits.map(h=>Math.abs(t-h)),Infinity)
   if(delta<.2){
    const r=12+delta*190;const attacker=people.find(p=>p.strike>.1),victim=people.find(p=>p.hit>.1)||people.find(p=>p!==attacker);const cx=attacker&&victim?(attacker.x+victim.x)/2:180,cy=attacker?.action==='kick'?438:405;for(let i=0;i<14;i++){const a=i*Math.PI/7;segment(b,[cx+Math.cos(a)*r*.4,cy+Math.sin(a)*r*.4],[cx+Math.cos(a)*r,cy+Math.sin(a)*r],3,i%2?0xffc86e:0xfff3d0)}

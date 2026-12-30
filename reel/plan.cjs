@@ -78,6 +78,10 @@ function plan(story,art={}){
   const action=s.action??(places.slice(0,6).includes(location)||custom?'landscape':infer(subtitle,combat,i,scenes.length))
   check((procedural?proceduralActions:combat?battle:other).includes(action),label+'choose '+(procedural?proceduralActions:combat?battle:other).join(', ')+'.')
   const extra={}
+  if(s.props!=null){
+   check(procedural&&Array.isArray(s.props)&&s.props.length<=4&&s.props.every(p=>p&&require("./assets.cjs").props.includes(p.id)&&[["x",16,344],["y",32,640]].every(([k,min,max])=>p[k]===undefined||Number.isInteger(p[k])&&p[k]>=min&&p[k]<=max)),label+"invalid procedural props.")
+   extra.props=s.props.map(({id,x,y})=>({id,x,y}))
+  }
   check(s.captions==null||typeof s.captions==='boolean',label+'captions must be boolean.')
   if(s.captions===false)extra.captions=false
   if(s.transition!=null){check(['cut','fade','wipe'].includes(s.transition),label+'unsupported transition.');extra.transition=s.transition}
