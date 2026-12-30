@@ -1,0 +1,37 @@
+name: Manual public reel export
+on:
+  workflow_dispatch:
+    inputs:
+      public_story:
+        description: Public storyboard JSON including scenes. Never enter secrets or private scripts.
+        required: true
+        type: string
+      publish:
+        description: I agree this script and output may be public.
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  export:
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    timeout-minutes: 8
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node tools/render-story.cjs
+        env:
+          PUBLIC_STORY: ${{ inputs.public_story }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-reel
+          path: export/
+          retention-days: 1
+          if-no-files-found: error

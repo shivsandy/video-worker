@@ -39,8 +39,8 @@ async function history(store,read,offset=0){
   const batch=await Promise.all(page.slice(i,i+5).map(row=>read(row.pathname)))
   for(const record of batch){
    if(!record)continue
-   const {job_id,created,status,duration,quality,bytes,expires_at,render_ms}=snapshot(record)
-   jobs.push({job_id,created,status,duration,quality:quality||'standard',bytes,expires_at,render_ms})
+   const {job_id,created,status,duration,quality,bytes,expires_at,render_ms,timings,queue_ms}=snapshot(record)
+   jobs.push({job_id,created,status,duration,quality:quality||'standard',bytes,expires_at,render_ms,timings,queue_ms})
   }
  }
  return {jobs,next_offset:rows.length>offset+10?offset+10:null}
@@ -52,7 +52,7 @@ async function remove(store,id,created,confirm){
  if(!record)throw new InputError('Job already removed or expired.')
  const job=await new Response(record.stream).json()
  if(job.job_id!==id||job.created!==created||!record.blob?.etag)throw new InputError('Job changed. Refresh history before deleting.')
- if(snapshot(job).status==='rendering')throw new InputError('Cannot delete an active render.')
+ if(['rendering','queued'].includes(snapshot(job).status))throw new InputError('Cannot delete an active render.')
  const prefix=mediaPath(job)
  // Media paths include a per-attempt nonce. Never delete shared voice cache or other jobs.
  await del([prefix+'.mp4',prefix+'.srt'],store)

@@ -63,3 +63,13 @@ Give a character an accessory (cap, scarf, vest, apron or none). For a character
 Use hold, lift, crack, stir, pour, hammer or open for one actor per scene. The renderer adds the held prop automatically. Use list_pixel_assets for locations and views. Preview a time inside the scene with preview_scene (zero-based scene_index and at in seconds). Studio numbers scenes from one. Dissolves blend the previous final frame into the next shot over 0.4 seconds during encoding. Still previews omit transitions and audio-driven mouth movement.
 
 Cinematic procedural exports draw on a 540×960 grid and scale 2× to 1080×1920. Previews and standard exports retain the 360×640 grid. Keyframed poses ease into and out of procedural motion over 150 ms on each side of the keyed interval.
+
+### Phase 7 production workflow
+
+When both render slots are occupied, asynchronous jobs without uploaded artwork return queued. Private job records last seven days. Studio attempts resume_pixel_reel every five seconds while monitoring. After closing Studio, reopen the job to resume. The queue is demand-driven and has no FIFO guarantee. get_pixel_reel remains read-only. Cancellation requires cancel_pixel_reel with job_id, created and confirm=true. A running encoder stops at its next progress checkpoint. Start a cancelled job again with a new request_id.
+
+Optional cache_scenes stores compressed procedural pixels before subtitles and transitions in private Blob storage for one day, independently of video deletion. Limits are 180 frames and 3 MB per scene, 8 MB of writes per export. Enable it before the first render. Edit a scene in the timeline and submit the updated storyboard with a fresh request ID or no ID. Matching scenes can skip drawing, including on retries. Encoding and audio assembly still run. First renders may be slower. Studio Auto selects a profile by storage headroom and duration. Usage shows the app budget, not monthly hosting or transfer quotas.
+
+The optional video-worker Actions workflow is manual and public. Never supply sensitive content. It accepts storyboard JSON with scenes and an explicit public-output choice on main. It exports a one-day artifact without private storage credentials. Vercel does not dispatch private jobs to GitHub.
+
+For rollback, restore the previous ready gateway deployment before the worker. Finish or cancel queued jobs first. Keep storage intact. Verify discovery and production authorization with the gateway tools after restoring.

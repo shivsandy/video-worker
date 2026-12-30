@@ -20,6 +20,7 @@ jobs:
       - run: node --test test/phase2.test.cjs
       - run: node --test test/phase3.test.cjs
       - run: node --test test/phase6.test.cjs
+      - run: node --test test/phase7.test.cjs
       - run: node --test test/story.test.cjs
       - run: node --test test/procedural.test.cjs
       - run: node --test test/reel.test.cjs

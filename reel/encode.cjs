@@ -1,7 +1,7 @@
 const fs=require('node:fs'),{spawn}=require('node:child_process')
 const ff=require('@ffmpeg-installer/ffmpeg').path
 const {scene}=require('./scene.cjs')
-async function render(story,dir,report=async()=>{},checkpoint){
+async function render(story,dir,report=async()=>{},checkpoint,cache){
  const {width,height,fps,preset,crf,kbps}=require('./profiles.cjs').profile(story.quality)
  const fineGrid=story.quality==='cinematic'&&story.shots.every(s=>s.procedural)
  const [w,h]=fineGrid?[540,960]:[360,640]
@@ -23,10 +23,12 @@ async function render(story,dir,report=async()=>{},checkpoint){
   // Recycle only after the pipe has released its previous frame.
   const rgb=Buffer.allocUnsafe(w*h*3)
   for(const shot of story.shots){
+   const entry=await cache?.(shot,w,h,fps)
    const frame=scene({...shot,fineGrid},dir,level)
    for(let f=0;f<shot.duration*fps;f++){
     if(pipeError)throw pipeError
-    const pixels=frame(Math.min(shot.duration*24-1,f*24/fps),rgb)
+    const pixels=entry?.read?.(f,rgb)??frame(Math.min(shot.duration*24-1,f*24/fps),rgb)
+    entry?.append?.(pixels)
     if(shot.transition==='dissolve'&&previous&&f<fps*.4){
      const weight=f/(fps*.4)
      for(let j=0;j<pixels.length;j++)pixels[j]=previous[j]*(1-weight)+pixels[j]*weight
@@ -45,6 +47,7 @@ async function render(story,dir,report=async()=>{},checkpoint){
      last=Date.now()
     }
    }
+   await entry?.save?.()
    if(shot.action==='transform')level=Math.min(2,level+1)
   }
   child.stdin.end()

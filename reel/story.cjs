@@ -68,7 +68,7 @@ function inspect(operation,input={}){
  const quality=input.quality??'standard',p=profile(quality)
  const story=plan({...board,shots:board.scenes})
  const frames=story.duration*p.fps
- const estimate={frames,estimated_seconds:Math.ceil(2+story.duration*({preview:.18,standard:.45,cinematic:.85}[quality])),reserved_bytes:estimatedBytes(p.kbps,story.duration)}
+ const estimate={frames,estimated_seconds:Math.ceil(2+story.duration*({preview:.18,standard:.45,cinematic:.85}[quality])),reserved_bytes:estimatedBytes(p.kbps,story.duration)+(input.cache_scenes===true&&story.mode==="procedural"?8000000:0)}
  if(operation==='estimate_render_cost')return estimate
  if(operation==='preview_scene'){
   const index=input.scene_index??0,at=input.at??0

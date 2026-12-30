@@ -8,7 +8,7 @@ const {plan,places,InputError}=require('../reel/plan.cjs')
 const {profile}=require('../reel/profiles.cjs')
 const {usage,history,remove,cleanup,mediaPath,jobPath}=require('../reel/storage.cjs')
 const {randomUUID,timingSafeEqual,createHash}=require('node:crypto')
-const {acquire,release,maxExport,estimatedBytes,slots}=require('../reel/admission.cjs')
+const {acquire,release,maxExport,estimatedBytes,slots,BusyError}=require('../reel/admission.cjs')
 const hash=value=>createHash('sha256').update(typeof value==='string'?value:'').digest()
 const authorized=value=>!!process.env.WORKER_SECRET&&timingSafeEqual(hash(value),hash('Bearer '+process.env.WORKER_SECRET))
 function store(){
@@ -20,8 +20,8 @@ function store(){
 const upload=(pathname,body,contentType,ttlDays)=>put(pathname,body,{
  ...store(),contentType,ttlDays,addRandomSuffix:false,allowOverwrite:false
 })
-const writeJob=(job,allowOverwrite=true)=>put(jobPath(job.job_id),JSON.stringify(job),{
- ...store(),contentType:'application/json',ttlDays:job.status==='done'?30:7,addRandomSuffix:false,allowOverwrite
+const writeJob=(job,allowOverwrite=true,ifMatch)=>put(jobPath(job.job_id),JSON.stringify(job),{
+ ...store(),contentType:'application/json',ttlDays:job.status==='done'?30:7,addRandomSuffix:false,allowOverwrite,ifMatch
 })
 async function readJson(pathname){
  const record=await get(pathname,{...store(),useCache:false})
@@ -61,7 +61,48 @@ async function signed(job){
  const [video_url,captions_url]=await Promise.all([link('mp4'),link('srt')])
  return {...job,video_url,download_url:video_url+'&download=1',captions_url:captions_url+'&download=1',links_expire:new Date(validUntil).toISOString()}
 }
-async function run(job,story,art){
+async function version(id){
+ validateId(id)
+ const row=await get(jobPath(id),{...store(),useCache:false})
+ if(!row?.blob?.etag)throw new InputError('Job not available.')
+ return {job:await new Response(row.stream).json(),etag:row.blob.etag}
+}
+async function cancel(body){
+ if(body.confirm!==true)throw new InputError('Confirm cancellation.')
+ for(let i=0;i<3;i++){
+  const {job,etag}=await version(body.job_id)
+  if(job.created!==body.created)throw new InputError('Job creation time changed.')
+  if(job.status==='cancelled')return snapshot(job)
+  if(!['rendering','queued'].includes(snapshot(job).status))throw new InputError('Only active or queued jobs can be cancelled.')
+  const stopped={...snapshot(job),fingerprint:job.fingerprint,status:'cancelled',stage:'cancelled',updated:Date.now(),retryable:false,estimated_remaining_seconds:null}
+  try{await writeJob(stopped,true,etag);return snapshot(stopped)}catch(e){if(i===2)throw e}
+ }
+}
+async function capacity(story){
+ const space=await usage(store())
+ const reserve=story.cache_scenes?8000000:0
+ if(space.state==='paused'||space.used_bytes+estimatedBytes(profile(story.quality).kbps,story.duration)+reserve+(slots-1)*(maxExport+8000000)>space.budget_bytes*.95)
+  throw new InputError('Storage budget reached. Download and delete older reels or try preview.')
+ return space
+}
+async function resume(id){
+ const {job,etag}=await version(id)
+ if(job.status!=='queued')return {existing:snapshot(job)}
+ let lease
+ try{
+  lease=await acquire(store())
+  await capacity(job.input)
+  Object.assign(job,{status:'rendering',stage:'audio',progress:5,started:Date.now()})
+  const saved=await writeJob(job,true,etag)
+  return {job,story:structuredClone(job.input),lease,etag:saved.etag}
+ }catch(e){
+  await release(store(),lease)
+  const current=await readJob(id)
+  if(e instanceof BusyError||current.status!=='queued')return {existing:snapshot(current)}
+  throw e
+ }
+}
+async function run(job,story,art,etag){
  let dir,result,uploaded
  try{
   dir=fs.mkdtempSync(path.join(os.tmpdir(),'movie-'))
@@ -78,14 +119,18 @@ async function run(job,story,art){
   const start=Date.now()
   async function update(fields){
    Object.assign(job,fields,{updated:Date.now()})
-   try{await writeJob(job)}catch{console.warn('Progress unavailable',job.job_id)}
+   try{etag=(await writeJob(job,true,etag)).etag}catch(e){
+    const current=await version(job.job_id)
+    if(current.job.status!=='rendering'||current.job.asset_id!==job.asset_id)throw e
+    etag=current.etag
+   }
   }
   await render(story,dir,async frames=>{
    if(!started){started=Date.now();timings.audio_ms=started-start}
    const fields=progress(job,frames,started)
    if(frames===job.total_frames)Object.assign(fields,{stage:'encoding',estimated_remaining_seconds:null})
    await update(fields)
-  },job.input?speechCache(job):undefined)
+  },job.input?speechCache(job):undefined,story.cache_scenes?require('../reel/cache.cjs').cache(store(),timings):null)
   const encoded=Date.now()
   timings.video_ms=encoded-started
   await update({stage:'uploading',progress:95})
@@ -96,7 +141,7 @@ async function run(job,story,art){
   uploaded=prefix+'.mp4'
   await upload(prefix+'.srt',fs.readFileSync(path.join(dir,'captions.srt')),'application/x-subrip',days)
   timings.upload_ms=Date.now()-encoded
-  result={...job,status:'done',stage:'done',progress:100,render_ms:Date.now()-job.created,format:'mp4',expires_at,timings,warning:story.voiceWarning,
+  result={...job,status:'done',stage:'done',progress:100,render_ms:Date.now()-(job.started||job.created),queue_ms:(job.started||job.created)-job.created,format:'mp4',expires_at,timings,warning:story.voiceWarning,
    bytes:fs.statSync(path.join(dir,'reel.mp4')).size}
  }catch(e){
   if(uploaded)try{await del([uploaded,uploaded.replace(/\.mp4$/,'.srt')],store())}catch{console.warn('Partial upload expires automatically',job.job_id)}
@@ -107,7 +152,13 @@ async function run(job,story,art){
  result.updated=Date.now()
  if(result.status==='done'||!result.retryable)delete result.input
  for(let attempt=0;;attempt++){
-  try{await writeJob(result);break}catch(e){
+  try{await writeJob(result,true,etag);break}catch(e){
+   const current=await readJson(jobPath(job.job_id))
+   if(!current||current.asset_id!==job.asset_id||current.status==='cancelled'){
+    if(uploaded)await del([uploaded,uploaded.replace(/\.mp4$/,'.srt')],store())
+    return current?snapshot(current):{status:'cancelled',job_id:job.job_id}
+   }
+   if(current.status==='done')return snapshot(current)
    if(attempt===2)throw e
    await new Promise(resolve=>setTimeout(resolve,250*(attempt+1)))
   }
@@ -131,6 +182,7 @@ async function prepare(body){
   story=plan(body.story,body.art)
   const quality=body.story.quality??'standard'
   profile(quality)
+  if(body.story.cache_scenes===true&&story.mode==='procedural'&&!body.art)story.cache_scenes=true
   if(quality!=='standard')story.quality=quality
   if(body.request_id!=null&&(typeof body.request_id!=='string'||!/^[a-zA-Z0-9_-]{1,96}$/.test(body.request_id)))
    throw new InputError('Invalid request_id. Use letters, digits, hyphens or underscores.')
@@ -150,14 +202,12 @@ async function prepare(body){
  try{lease=await acquire(store())}catch(e){
   const existing=await readJson(jobPath(id))
   if(existing)return reuse(existing)
-  throw e
+  if(!(e instanceof BusyError)||body.art||!(body.async===true||parent_id))throw e
  }
  try{
  const afterClaim=await readJson(jobPath(id))
  if(afterClaim){await release(store(),lease);return reuse(afterClaim)}
- const space=await usage(store())
- if(space.state==='paused'||space.used_bytes+estimatedBytes(kbps,story.duration)+(slots-1)*maxExport>space.budget_bytes*.95)
-  throw new InputError('Storage budget reached. Download and delete older reels or try preview.')
+ const space=await capacity(story)
  const job={job_id:id,asset_id:randomUUID(),fingerprint,root_id,parent_id,created:Date.now(),
   quality,width,height,fps,storage_state:space.state,
   status:'rendering',stage:'audio',progress:5,frames_completed:0,total_frames:story.duration*fps,
@@ -165,13 +215,15 @@ async function prepare(body){
   scenes:story.shots.map(({start,duration,location,action,camera})=>({start,duration,location,action,camera}))}
  // Never persist arbitrary user artwork or expose the private storyboard in responses.
  if(!body.art)job.input=structuredClone(story)
- try{await writeJob(job,false)}catch(e){
+ if(!lease)Object.assign(job,{status:'queued',stage:'queued',progress:0})
+ let saved
+ try{saved=await writeJob(job,false)}catch(e){
   const existing=await readJson(jobPath(job.job_id))
   if(!existing)throw e
   await release(store(),lease)
   return reuse(existing)
  }
- return {job,story,lease}
+ return lease?{job,story,lease,etag:saved.etag}:{existing:snapshot(job)}
  }catch(e){try{await release(store(),lease)}catch{console.warn('Render lease will expire')}throw e}
 }
 module.exports=async(req,res)=>{
@@ -181,7 +233,7 @@ module.exports=async(req,res)=>{
  try{
   const body=req.body
   if(!body||typeof body!=='object'||Array.isArray(body))throw new InputError('Send a JSON object.')
-  const kinds=[body.operation,body.job_id!==undefined&&body.operation!=='delete'?body.job_id:undefined,body.retry_job_id,body.story].filter(v=>v!==undefined)
+  const kinds=[body.operation,body.job_id!==undefined&&!['delete','cancel','resume'].includes(body.operation)?body.job_id:undefined,body.retry_job_id,body.story].filter(v=>v!==undefined)
   if(kinds.length!==1)throw new InputError('Choose exactly one render, lookup, retry or storage operation.')
   if(['plan_pixel_story','validate_storyboard','estimate_render_cost','list_pixel_assets','preview_scene'].includes(body.operation))return res.status(200).json(require('../reel/story.cjs').inspect(body.operation,body.input))
   if(body.operation==='usage')return res.status(200).json(await usage(store()))
@@ -189,15 +241,16 @@ module.exports=async(req,res)=>{
   if(body.operation==='cleanup'){if(body.confirm!==true)throw new InputError('Confirm cleanup after preview.');return res.status(200).json(await cleanup(store(),readJson,true,body.cleanup_token))}
   if(body.operation==='list')return res.status(200).json(await history(store(),readJson,body.offset??0))
   if(body.operation==='delete')return res.status(200).json(await remove(store(),body.job_id,body.created,body.confirm))
-  if(body.operation!==undefined)throw new InputError('Unknown operation.')
-  if(body.job_id!==undefined)return res.status(200).json(await signed(snapshot(await readJob(body.job_id))))
-  const {job,story,existing,lease}=await prepare(body)
+  if(body.operation==='cancel')return res.status(200).json(await cancel(body))
+  if(body.operation!==undefined&&body.operation!=='resume')throw new InputError('Unknown operation.')
+  if(body.job_id!==undefined&&!body.operation)return res.status(200).json(await signed(snapshot(await readJob(body.job_id))))
+  const {job,story,existing,lease,etag}=body.operation==='resume'?await resume(body.job_id):await prepare(body)
   if(existing){
    const failedSync=['failed','expired'].includes(existing.status)&&!body.async&&!body.retry_job_id
    return res.status(existing.status==='rendering'?202:failedSync?422:200).json(await signed(existing))
   }
-  const task=run(job,story,body.art).finally(async()=>{try{await release(store(),lease)}catch{console.warn('Render lease will expire',job.job_id)}})
-  if(body.async===true||body.retry_job_id!==undefined){
+  const task=run(job,story,body.operation?undefined:body.art,etag).finally(async()=>{try{await release(store(),lease)}catch{console.warn('Render lease will expire',job.job_id)}})
+  if(body.operation==='resume'||body.async===true||body.retry_job_id!==undefined){
    waitUntil(task.catch(e=>console.error('Result persistence failed',job.job_id,e.name)))
    return res.status(202).json(snapshot(job))
   }

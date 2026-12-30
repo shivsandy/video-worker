@@ -21,7 +21,7 @@ function snapshot(record,now=Date.now()){
  const {input,fingerprint,...job}=record
  if(job.status==='done'&&job.expires_at&&now>=job.expires_at)
   return {...job,status:'expired',error:'Output expired. Use a new request_id to render again.',error_code:'EXPIRED',retryable:false}
- if(job.status==='rendering'&&now-job.created>310000){
+ if(job.status==='rendering'&&now-(job.started||job.created)>310000){
   return {...job,status:'failed',error_code:'RENDER_TIMEOUT',retryable:!!input,
    error:input?'Render interrupted. Use retry_pixel_reel with this job ID.':'Render timed out. Submit a shorter story.'}
  }
