@@ -15,8 +15,20 @@ props.forEach((name,i)=>tiles[name].forEach((row,y)=>[...row].forEach((c,x)=>{
  sheet[pos+64*props.length]=Number(name==='flame'?row[7-x]:c)||0
 })))
 function drawProps(b,shot,t,rect){
+ const counter=shot.location==='kitchen'&&shot.props.length>0
+ if(counter){
+  rect(b,74,454,212,76,0x563933)
+  rect(b,78,462,204,63,0xa76a46)
+  for(let i=0;i<3;i++){
+   rect(b,82+i*66,466,61,55,0x734630)
+   rect(b,85+i*66,469,55,49,0x92583b)
+   rect(b,104+i*66,475,18,4,0xe1b57a)
+  }
+  rect(b,68,443,224,15,0x422c31)
+  rect(b,68,443,224,9,0xf3d9ad)
+ }
  for(const [i,p] of (shot.props||[]).entries()){
-  const x=p.x??180+(i-((shot.props.length-1)/2))*42,y=p.y??540
+  const x=p.x??180+(i-((shot.props.length-1)/2))*42,y=p.y??(counter?443:540)
   const start=props.indexOf(p.id)*8+Math.floor(t*6)%2*64*props.length
   for(let j=0;j<8;j++)for(let k=0;k<8;k++){
    const color=sheet[start+j*props.length*8+k]
