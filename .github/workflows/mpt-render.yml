@@ -1,0 +1,96 @@
+name: MoneyPrinterTurbo render
+run-name: MPT Render ${{ inputs.request_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: "MCP idempotency key"
+        required: true
+        type: string
+      video_subject:
+        description: "Video topic"
+        required: false
+        type: string
+      video_script:
+        description: "Prepared script"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      MPT_CONFIG_TOML: ${{ secrets.MPT_CONFIG_TOML }}
+      REQUEST_ID: ${{ inputs.request_id }}
+      VIDEO_SUBJECT: ${{ inputs.video_subject }}
+      VIDEO_SCRIPT: ${{ inputs.video_script }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install uv
+        run: python -m pip install --disable-pip-version-check uv
+      - name: Checkout MoneyPrinterTurbo
+        run: git clone --depth 1 https://github.com/harry0703/MoneyPrinterTurbo.git moneyprinterturbo
+      - name: Configure MoneyPrinterTurbo
+        working-directory: moneyprinterturbo
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${MPT_CONFIG_TOML:-}" ]; then
+            echo "::error::Missing repository secret MPT_CONFIG_TOML."
+            exit 1
+          fi
+          printf '%s' "$MPT_CONFIG_TOML" > config.toml
+      - name: Render with MoneyPrinterTurbo
+        working-directory: moneyprinterturbo
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "${VIDEO_SUBJECT:-}" ] && [ -n "${VIDEO_SCRIPT:-}" ]; then
+            echo "::error::video_subject and video_script are mutually exclusive."
+            exit 1
+          fi
+          if [ -z "${VIDEO_SUBJECT:-}" ] && [ -z "${VIDEO_SCRIPT:-}" ]; then
+            echo "::error::One of video_subject or video_script is required."
+            exit 1
+          fi
+          args=(--stop-at video)
+          if [ -n "${VIDEO_SCRIPT:-}" ]; then
+            args+=(--video-script "$VIDEO_SCRIPT")
+          else
+            args+=(--video-subject "$VIDEO_SUBJECT")
+          fi
+          uv sync --frozen
+          uv run python cli.py "${args[@]}" | tee "$RUNNER_TEMP/mpt-result.jsonl"
+      - name: Collect render outputs
+        working-directory: moneyprinterturbo
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          mp4="$(find storage/tasks -type f -name '*.mp4' -printf '%T@ %p\\n' 2>/dev/null | sort -nr | head -1 | cut -d' ' -f2-)"
+          if [ -z "${mp4:-}" ]; then
+            echo "::error::MoneyPrinterTurbo finished without a video file."
+            exit 1
+          fi
+          task_dir="$(dirname "$mp4")"
+          cp "$mp4" output/video.mp4
+          if [ -f "$task_dir/captions.srt" ]; then cp "$task_dir/captions.srt" output/captions.srt; fi
+          printf '%s\\n' "$REQUEST_ID" > output/request_id.txt
+          printf '%s\\n' "$mp4" > output/source_path.txt
+          ls -lh output
+      - name: Upload private render artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mpt-${{ inputs.request_id }}
+          path: moneyprinterturbo/output/*
+          retention-days: 2
+          if-no-files-found: error
