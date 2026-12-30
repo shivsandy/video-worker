@@ -47,6 +47,7 @@ function offline(text,voice){
  return {audio,words:[],offline:true}
 }
 async function narrate(plan,checkpoint,Voice=EdgeTTS){
+ plan={...plan,shots:plan.shots.map(s=>s.voice==='en-US-DavisNeural'?{...s,voice:'en-US-ChristopherNeural'}:s)}
  if(!process.env.VERCEL&&(process.env.PIPER_BIN||process.env.REEL_OFFLINE==='1')){
   return plan.shots.map(s=>{
    try{
