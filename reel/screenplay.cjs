@@ -45,6 +45,7 @@ function compile(input,locations,warnings){
  const cast=structuredClone(input.characters||[])
  if(!Array.isArray(cast))fail('Use a character array.')
  for(let i=cast.length;i<(solar?1:2);i++)cast.push({...characters[i?1:2],id:solar?'guide':ids[i],outfit:i?'#308997':'#ae463e',hairstyle:i?'long':'spiky'})
+ if(combat)cast.forEach((c,i)=>{if(c&&!c.style)c.style=i?'swift':'power'})
  const [a,b]=cast.map(c=>c.id)
  const location=solar?'space':locations.find(l=>new RegExp('\\b'+l+'\\b','i').test(p))||(combat?'city':'street')
  const rain=has(/rain|storm/i),night=has(/night|midnight/i)
@@ -84,10 +85,20 @@ function compile(input,locations,warnings){
   const middle=(start+end-1)/2,attack=combat&&start<=4&&end>2
   const shot={duration,location,action:attack?'standoff':drama&&i%2===0?'walk':'talk',camera:attack?'track':i===0?'pan':i===times.length-1?'pull':'push',lighting:night?'night':'day',effects:rain?['rain']:[],expression:attack?'angry':middle>=6?'happy':drama?'sad':'neutral'}
   if(has(/lightning|thunder/i)&&attack)shot.effects.push('lightning')
+  if(solar){shot.diagram='orbits';shot.camera='static'}
+  if(!solar&&!attack&&i>0&&i<times.length-1&&shot.action==='talk')shot.camera='reverse'
   if(attack){
-   const actions=genre==='anime'?['kick','dodge','punch','block']:['punch','block','kick','dodge']
+   shot.camera='duel'
+   const endFight=end>=5
+   const first=cast[0].style==='swift'?'kick':'punch'
+   const actions=endFight?['grab','throw',genre==='anime'?'airkick':'kick','finisher']:[first,'kick','punch',genre==='anime'?'airkick':'clash']
    const step=duration/4
-   shot.moves=actions.map((action,j)=>({actor:j===0||j===3?a:b,target:j===0||j===3?b:a,action,at:j*step,duration:step}))
+   shot.moves=actions.map((action,j)=>{
+    const reverse=endFight?j>1:j%2===1
+    const m={actor:reverse?b:a,target:reverse?a:b,action,at:j*step,duration:step}
+    if(!endFight&&j<2)m.defense=j?'dodge':'block'
+    return m
+   })
   }
   let lines=beats.slice(start,end)
   if(lines.reduce((n,[text])=>n+Math.max(2,Math.ceil(text.split(' ').length/2)),0)>duration){

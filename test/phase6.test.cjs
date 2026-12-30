@@ -38,3 +38,28 @@ test('pose blends back into the base animation',()=>{
  assert.notEqual(frame(keys,2),frame({},2))
  assert.equal(frame(keys,3),frame({},3))
 })
+
+test('scripted collisions, blocked and missed attacks, persistent damage',()=>{
+ const {plan}=require('../reel/plan.cjs')
+ const characters=[{id:'a',style:'power'},{id:'b',style:'swift'}]
+ const moves=['punch','kick','grab','throw','airkick'].map((action,i)=>({action,actor:'a',target:'b',at:i*2,duration:2}))
+ moves[0].defense='block';moves[1].defense='dodge'
+ const [fight,next]=plan({characters,duration:15,mode:'procedural',shots:[{location:'city',duration:10,moves,action:'standoff'},{location:'city',duration:5}]}).shots
+ assert.deepEqual(fight.contacts.map(e=>e.at),[1,5,7,9])
+ assert.equal(fight.contacts[0].blocked,true)
+ assert.equal(next.wear.b,3);assert.equal(next.ruins,true)
+ const {staging}=require('../reel/motion.cjs')
+ assert.ok(staging(fight,7.3,2)[1].y<450)
+ assert.ok(staging(fight,9,2)[0].y<460)
+})
+test('sprite sheet validation and deterministic rendering',()=>{
+ const {PNG}=require('pngjs')
+ const sheet=new PNG({width:256,height:128})
+ sheet.data.fill(255)
+ const sprite=PNG.sync.write(sheet).toString('base64')
+ const b=structuredClone(board)
+ b.characters[0].sprite=sprite
+ const preview=()=>inspect('preview_scene',{...b,scene_index:0,at:2}).png
+ assert.notEqual(preview(),frame())
+ b.characters[0].sprite='!!!!';assert.throws(preview,/sprite/)
+})

@@ -60,6 +60,7 @@ function draft(input,warnings){
     const kind=['lift','crack','pour','stir','hold','hold'][Math.min(i,5)]
     shot.interaction={actor:cast[0].id,kind:eggFree&&i===1?'stir':kind,prop:i===1&&!eggFree?'egg':i===3?'bowl':i>=4?'cake':'bowl'}
     shot.props=i===1&&!eggFree||i===2?[{id:'bowl',x:156}]:i===5?[{id:'cake'}]:[]
+    if(i===4){shot.diagram='baking';delete shot.interaction;shot.camera='static'}
     if(i===5)delete shot.interaction
    }else if(/hammer/i.test(line)){shot.interaction={actor:cast[0].id,kind:'hammer',prop:'hammer'};shot.props=[]}
    if(cake&&!tutorial&&!shot.props.length)shot.props=[{id:i===n-1?'cake':'bowl'}]

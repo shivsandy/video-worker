@@ -48,6 +48,8 @@ function plan(story,art={}){
   for(const ch of cast){
    check(ch&&typeof ch.id==='string'&&/^[a-z0-9_-]{1,32}$/.test(ch.id)&&!ids.has(ch.id),'Character IDs must be unique slugs.')
    ids.add(ch.id)
+   check(ch.style==null||['balanced','power','swift'].includes(ch.style),'Invalid combat style.')
+   if(ch.sprite!=null)check(require('./visual.cjs').valid(ch.sprite),'Use a 256 by 128 PNG sprite strip up to 48 KiB.')
    check(ch.accessory==null||accessories.includes(ch.accessory),'Invalid accessory.')
    check(ch.build==null||['slim','athletic','stocky'].includes(ch.build),'Unsupported character build.')
    check(ch.hairstyle==null||['short','spiky','long'].includes(ch.hairstyle),'Unsupported hairstyle.')
@@ -76,7 +78,7 @@ function plan(story,art={}){
   check(places.includes(location)||(!procedural&&custom)||(procedural&&['city','street','room','kitchen',...settings].includes(location)),label+'choose a supported location. Available: '+places.join(', ')+'.')
   previous=location
   const camera=s.camera??['push','pan','pull'][i%3]
-  check((procedural?['push','pull','pan','track','close','static','portrait','orbit']:['push','pull','pan']).includes(camera),label+'camera must be push, pan or pull.')
+  check((procedural?['push','pull','pan','track','close','static','portrait','orbit','reverse','duel']:['push','pull','pan']).includes(camera),label+'camera must be push, pan or pull.')
   const action=s.action??(places.slice(0,6).includes(location)||custom?'landscape':infer(subtitle,combat,i,scenes.length))
   check((procedural?proceduralActions:combat?battle:other).includes(action),label+'choose '+(procedural?proceduralActions:combat?battle:other).join(', ')+'.')
   const extra={}
@@ -91,6 +93,7 @@ function plan(story,art={}){
   if(procedural){
    const ids=s.characters??cast.map(ch=>ch.id)
    check(Array.isArray(ids)&&ids.length<=4&&new Set(ids).size===ids.length&&ids.every(id=>cast.some(ch=>ch.id===id)),label+'unknown or duplicate character.')
+   if(s.diagram!=null){check(['orbits','baking'].includes(s.diagram),label+'invalid diagram');extra.diagram=s.diagram}
    if(s.view!=null){check(views.includes(s.view),label+'invalid view.');extra.view=s.view}
    if(s.interaction!=null){
     const a=s.interaction
@@ -98,7 +101,7 @@ function plan(story,art={}){
     extra.interaction={actor:a.actor,kind:a.kind,prop:a.prop}
    }
    const effects=s.effects??[]
-   check(Array.isArray(effects)&&effects.length<=4&&effects.every(e=>['rain','fire','lightning','smoke','snow','sparks','leaves'].includes(e)),label+'unsupported effects.')
+   check(Array.isArray(effects)&&effects.length<=4&&effects.every(e=>['rain','fire','lightning','smoke','snow','sparks','leaves','fog'].includes(e)),label+'unsupported effects.')
    check(s.speaker==null||ids.includes(s.speaker),label+'speaker must be in the scene.')
    check(s.voice==null||['en-US-AriaNeural','en-US-GuyNeural','en-US-JennyNeural'].includes(s.voice),label+'unsupported voice.')
    check(s.expression==null||emotions.includes(s.expression),label+'unsupported expression.')
@@ -122,8 +125,9 @@ function plan(story,art={}){
      check(m&&ids.includes(m.actor)&&proceduralActions.includes(m.action)&&Number.isFinite(m.at)&&Number.isFinite(m.duration)&&m.at>=end&&m.duration>=.25&&m.at+m.duration<=len,label+'invalid move timing or actor.')
      check(m.target==null||ids.includes(m.target)&&m.target!==m.actor,label+'invalid move target.')
      if(attacks.includes(m.action))check(m.target!=null,label+'attack requires target.')
+     check(m.defense==null||attacks.includes(m.action)&&['block','dodge'].includes(m.defense),label+'invalid defense.')
      end=m.at+m.duration
-     return {at:m.at,duration:m.duration,actor:m.actor,target:m.target,action:m.action}
+     return {at:m.at,duration:m.duration,defense:m.defense,actor:m.actor,target:m.target,action:m.action}
     })
    }
    if(s.expressions!=null){
@@ -150,6 +154,7 @@ function plan(story,art={}){
  })
  check(cursor===duration,'Scenes total '+cursor+' seconds. Match '+duration+' seconds or omit all scene timings.')
  check(shots.reduce((n,s)=>n+(s.dialogue?.length|| (s.subtitle?1:0)),0)<=48,'Use at most 48 spoken lines per video.')
+ if(procedural)require('./contact.cjs').prepare(shots)
  return {duration,mode:procedural?'procedural':combat?'battle':'reel',shots}
 }
 module.exports={plan,places,InputError}

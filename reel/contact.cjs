@@ -1,0 +1,69 @@
+// Logical 360x640 coordinates. Sample active attack windows before rendering
+// so the audio pass and random-access previews use identical contact events.
+const {ik,smooth,clamp,attacks}=require('./motion.cjs')
+const aerial=m=>m.action==='airkick'
+const leg=m=>aerial(m)||m.action==='kick'
+const grip=m=>['grab','throw'].includes(m.action)
+const base=(i,n)=>n===2?112+136*i:60+i*240/(n-1)
+function pose(m,p,cast){
+ const a=cast.findIndex(c=>c.id===m.actor),b=cast.findIndex(c=>c.id===m.target)
+ const side=a<b?1:-1,ax=base(a,cast.length),bx=base(b,cast.length)
+ const style=cast[a].style||'balanced'
+ const load=Math.sin(Math.PI*clamp(p/.25,0,1))
+ const reach=leg(m)?67:grip(m)?77:72
+ const step=(Math.abs(bx-ax)-reach)*smooth((p-.16)/.32)*(1-smooth((p-.57)/.43))
+ const x=ax+side*(step-load*(style==='power'?17:8))
+ const strike=smooth((p-(style==='swift'?.28:.34))/(style==='swift'?.22:.16))*(1-smooth((p-.55)/.28))
+ const rise=aerial(m)?51*Math.sin(Math.PI*p):0
+ const avoid=m.defense==='dodge'?smooth((p-.2)/.22)*(1-smooth((p-.63)/.37)):0
+ const target=bx+side*avoid*42
+ const width=({slim:18,athletic:24,stocky:29})[cast[a].build]||22
+ const root=leg(m)?[x+side*9,446-rise]:[x+side*(width+13*strike),401-rise]
+ const aim=leg(m)?[root[0]+side*58*strike,500-rise-74*strike]:[root[0]+side*(8+55*strike),405-4*strike]
+ const len=leg(m)?29:24
+ const tip=ik(root,aim,len,len,side)[1]
+ return {a,b,x,target,side,rise,strike,tip,load,style}
+}
+function resolve(m,cast){
+ if(!attacks.includes(m.action))return null
+ const block=m.defense==='block'
+ // Active frames start at extension. Sweep the end effector over the hold.
+ for(let i=0;i<=8;i++){
+  const phase=.5+i/100
+  const {tip,target,side,style}=pose(m,phase,cast)
+  const center=target-(block?12:0)*side
+  if(Math.abs(tip[0]-center)>25||tip[1]<354||tip[1]>454)continue
+  return {at:m.at+m.duration*phase,phase,point:tip,blocked:block,target:m.target,
+   force:block?3:m.action==='throw'?48:m.action==='finisher'?36:style==='power'?27:16,
+   breaks:!block&&['throw','finisher'].includes(m.action)}
+ }
+ return null
+}
+function prepare(shots){
+ const damage={},broken=new Set()
+ for(const shot of shots){
+  shot.wear={...damage};shot.ruins=broken.has(shot.location)
+  shot.contacts=[]
+  for(const m of shot.moves||[]){
+   const event=resolve(m,shot.cast)
+   if(!event)continue
+   m.contact=event;shot.contacts.push(event)
+   if(!event.blocked)damage[m.target]=Math.min(3,(damage[m.target]||0)+1)
+   if(event.breaks)broken.add(shot.location)
+  }
+ }
+}
+function animate(shot,m,people){
+ const p=m.phase,v=pose(m,p,shot.cast),a=people[v.a],b=people[v.b],e=m.contact
+ const dt=p-(e?.phase??.5),reaction=dt<0?0:smooth(dt/.15)*(1-smooth((dt-.19)/.31))
+ Object.assign(a,{x:v.x,y:500-v.rise,action:leg(m)?'kick':m.action,strike:v.strike,load:v.load,side:v.side})
+ Object.assign(b,{x:v.target+v.side*reaction*(e?.force||0),action:m.defense||'idle',hit:e&&!e.blocked?reaction:0,side:-v.side})
+ if(e&&!e.blocked&&grip(m)){
+  if(m.action==='throw'){
+   const arc=Math.sin(Math.PI*clamp(dt/.34,0,1))
+   b.y-=80*arc;b.tilt=v.side*arc*33
+  }else{b.y-=14*reaction;b.tilt=-v.side*12*reaction}
+ }
+ return people
+}
+module.exports={prepare,animate,resolve,pose}
