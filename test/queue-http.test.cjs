@@ -10,7 +10,7 @@ test('hosted queue finishes a real MP4 through background dispatch, without poll
    if(typeof data!=='string'&&!Buffer.isBuffer(data)){const parts=[];for await(const v of data)parts.push(v);data=Buffer.concat(parts)}
    const etag=String(++rev);rows.set(k,{data:Buffer.from(data),etag});return {etag}
   },
-  get:async k=>rows.has(k)?{stream:rows.get(k).data,blob:{etag:rows.get(k).etag}}:null,
+  get:async k=>rows.has(k)?{stream:rows.get(k).data,blob:{etag:JSON.stringify(rows.get(k).etag)}}:null,
   del:async(k,o)=>{if(o?.ifMatch&&o.ifMatch!==rows.get(k)?.etag)throw Error('changed');rows.delete(k)}
  }
  const mocks={'@vercel/functions':{waitUntil:task=>tasks.push(task)},'@vercel/blob':blob,

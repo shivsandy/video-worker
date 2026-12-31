@@ -1,3 +1,4 @@
+const {mutationTag}=require('./version.cjs')
 const {list,del,get}=require('@vercel/blob')
 const {snapshot,validateId,digest}=require('./jobs.cjs')
 const {InputError}=require('./plan.cjs')
@@ -56,7 +57,7 @@ async function remove(store,id,created,confirm){
  const prefix=mediaPath(job)
  // Media paths include a per-attempt nonce. Never delete shared voice cache or other jobs.
  await del([prefix+'.mp4',prefix+'.srt'],store)
- await del(jobPath(id),{...store,ifMatch:record.blob.etag})
+ await del(jobPath(id),{...store,ifMatch:mutationTag(record.blob.etag)})
  return {job_id:id,status:'deleted'}
 }
 // Cleanup is deliberately restricted to stale managed objects, not job history or arbitrary files.

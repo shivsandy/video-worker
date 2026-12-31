@@ -1,3 +1,4 @@
+const {mutationTag}=require('../reel/version.cjs')
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os')
 const {digest,jobId,validateId,snapshot,progress,problem}=require('../reel/jobs.cjs')
 const {put,get,del,issueSignedToken,presignUrl}=require('@vercel/blob')
@@ -69,7 +70,7 @@ async function version(id,optional=false){
  const row=await get(jobPath(id),{...store(),useCache:false})
  if(!row&&optional)return null
  if(!row?.blob?.etag)throw new InputError('Job not available.')
- return {job:await new Response(row.stream).json(),etag:row.blob.etag}
+ return {job:await new Response(row.stream).json(),etag:mutationTag(row.blob.etag)}
 }
 async function cancel(body){
  if(body.confirm!==true)throw new InputError('Confirm cancellation.')

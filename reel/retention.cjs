@@ -1,3 +1,4 @@
+const {mutationTag}=require('./version.cjs')
 const lifetime=3*60*60*1000
 const uuid='[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}'
 const managed=new RegExp('^(?:jobs/'+uuid+'[.]json|reels/'+uuid+'(?:-'+uuid+')?[.](?:mp4|srt)|speech/(?:v[0-9]+/[a-f0-9]{64}|'+uuid+'/(?:script|[0-9.]+))[.]json|frames/v[0-9]+/[a-f0-9]{64}[.]bin)$')
@@ -32,7 +33,7 @@ async function sweep(store,before,blob=require('@vercel/blob')){
    // Include the exact expired version even when the listing cutoff missed it.
    const pathname='jobs/'+id+'.json'
    if(job.job_id===id&&job.status==='done'&&Number.isFinite(job.expires_at)&&job.expires_at<=now&&
-    record.blob?.etag&&!listed.has(pathname))rows.push({pathname,etag:record.blob.etag})
+    record.blob?.etag&&!listed.has(pathname))rows.push({pathname,etag:mutationTag(record.blob.etag)})
    if(job.job_id!==id||job.status==='queued'||active||
     job.status==='done'&&(!Number.isFinite(job.expires_at)||job.expires_at>now))protectedIds.add(id)
   }))

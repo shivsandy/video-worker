@@ -1,3 +1,4 @@
+const {mutationTag}=require('./version.cjs')
 // Private Blob leases bound concurrent render work across function instances.
 // A lease outlives Vercel's 300s function limit; CAS prevents stale owners deleting successors.
 const {put,get,del}=require('@vercel/blob')
@@ -18,13 +19,13 @@ async function acquire(store,now=Date.now()){
    const lease=await new Response(existing.stream).json()
    if(!Number.isFinite(lease.until)||lease.until>now||!existing.blob?.etag)continue
    try{
-    const result=await put(path,body,{...opts(store),ifMatch:existing.blob.etag})
+    const result=await put(path,body,{...opts(store),ifMatch:mutationTag(existing.blob.etag)})
     if(!result?.etag)throw Error('Storage lease missing ETag')
     return {path,etag:result.etag}
    }catch(e){
     // If another contender renewed the lease, try another slot. Other storage failures fail closed.
     const current=await get(path,{...store,useCache:false})
-    if(!current||current.blob?.etag===existing.blob.etag)throw e
+    if(!current||current.blob?.etag===mutationTag(existing.blob.etag))throw e
     if(current.statusCode===200||current.stream)await new Response(current.stream).arrayBuffer()
    }
   }

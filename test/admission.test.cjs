@@ -7,7 +7,7 @@ test('private render leases enforce two slots, reclaim expiry and never release 
    if(o.ifMatch?rows.get(k)?.etag!==o.ifMatch:rows.has(k))throw Error('Conflict')
    const etag=String(++revision);rows.set(k,{v,etag});return {etag}
   },
-  get:async k=>rows.has(k)?{stream:rows.get(k).v,blob:{etag:rows.get(k).etag}}:null,
+  get:async k=>rows.has(k)?{stream:rows.get(k).v,blob:{etag:JSON.stringify(rows.get(k).etag)}}:null,
   del:async(k,o)=>{if(rows.get(k)?.etag!==o.ifMatch)throw Error('Conflict');rows.delete(k)}
  }
  const load=Module._load;Module._load=function(n,...a){return n==='@vercel/blob'?mock:load.call(this,n,...a)}
