@@ -45,6 +45,11 @@ async function run(){
    const video=streams.find(s=>s.codec_name==='h264'),audio=streams.find(s=>s.codec_name==='aac'),p=profile(f.quality)
    assert.equal(video.width,p.width);assert.equal(video.height,p.height);assert.equal(+video.nb_frames,p.fps*f.duration);assert.equal(+video.duration,f.duration);assert.ok(audio&&Math.abs(+audio.duration-f.duration)<.05)
    assert.equal(audio.channels,2);assert.equal(+audio.sample_rate,48000);assert.equal(done.audio.channels,2)
+   assert.equal(video.r_frame_rate,p.fps+'/1');assert.equal(done.total_frames,done.frames_completed)
+   assert.ok(Math.abs(done.expires_at-done.updated-10800000)<10000)
+   assert.equal(tasks.length,fixtures.indexOf(f)+1)
+   assert.ok(![...rows.keys()].some(k=>k.startsWith('leases/')))
+   if(f.name==='long'){assert.equal(done.audio.lines,6);assert.equal(+video.nb_frames,2700)}
    assert.equal(media[1].days,1)
    assert.equal(captions[1].days,1)
    if(['silent','combat'].includes(f.name))assert.equal(captions[1].data.toString().trim(),'')

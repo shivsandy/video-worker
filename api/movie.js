@@ -5,6 +5,7 @@ const {waitUntil}=require('@vercel/functions')
 const {render}=require('../reel/encode.cjs')
 const {plan,places,InputError}=require('../reel/plan.cjs')
 
+const {finalize,retryTransient}=require('../reel/finalize.cjs')
 const {lifetime,schedule}=require('../reel/retention.cjs')
 const {profile}=require('../reel/profiles.cjs')
 const {usage,history,remove,cleanup,mediaPath,jobPath}=require('../reel/storage.cjs')
@@ -62,9 +63,10 @@ async function signed(job){
  const [video_url,captions_url]=await Promise.all([link('mp4'),link('srt')])
  return {...job,video_url,download_url:video_url+'&download=1',captions_url:captions_url+'&download=1',links_expire:new Date(validUntil).toISOString()}
 }
-async function version(id){
+async function version(id,optional=false){
  validateId(id)
  const row=await get(jobPath(id),{...store(),useCache:false})
+ if(!row&&optional)return null
  if(!row?.blob?.etag)throw new InputError('Job not available.')
  return {job:await new Response(row.stream).json(),etag:row.blob.etag}
 }
@@ -122,7 +124,7 @@ async function run(job,story,art,etag){
   async function update(fields){
    Object.assign(job,fields,{updated:Date.now()})
    try{etag=(await writeJob(job,true,etag)).etag}catch(e){
-    const current=await version(job.job_id)
+    const current=await retryTransient(()=>version(job.job_id))
     if(current.job.status!=='rendering'||current.job.asset_id!==job.asset_id)throw e
     etag=current.etag
    }
@@ -133,6 +135,8 @@ async function run(job,story,art,etag){
    if(frames===job.total_frames)Object.assign(fields,{stage:'encoding',estimated_remaining_seconds:null})
    await update(fields)
   },job.input?speechCache(job):undefined,story.cache_scenes?require('../reel/cache.cjs').cache(store(),timings):null)
+  if(job.frames_completed!==job.total_frames||!fs.statSync(path.join(dir,'reel.mp4')).size)
+   throw Error('Incomplete video export')
   const encoded=Date.now()
   timings.video_ms=encoded-started
   await update({stage:'uploading',progress:95})
@@ -143,32 +147,27 @@ async function run(job,story,art,etag){
   timings.upload_ms=Date.now()-encoded
   const expires_at=Date.now()+lifetime
   // Allow the final metadata write to finish before sweeping by upload time.
-  if(process.env.VERCEL==='1')await schedule(expires_at+2000)
+  if(process.env.VERCEL==='1')await retryTransient(()=>schedule(expires_at+2000))
   result={...job,status:'done',stage:'done',progress:100,render_ms:Date.now()-(job.started||job.created),queue_ms:(job.started||job.created)-job.created,format:'mp4',expires_at,timings,audio:story.audioReport,warning:story.voiceWarning,
    bytes:fs.statSync(path.join(dir,'reel.mp4')).size}
  }catch(e){
   if(uploaded)try{await del([uploaded,uploaded.replace(/\.mp4$/,'.srt')],store())}catch{console.warn('Partial upload expires automatically',job.job_id)}
   console.error('Render failed',job.job_id,e.code||e.name)
-  if(process.env.VERCEL==='1')await schedule(Date.now()+lifetime).catch(()=>console.warn('Expiry queue unavailable'))
+  if(process.env.VERCEL==='1')await retryTransient(()=>schedule(Date.now()+lifetime)).catch(()=>console.warn('Expiry queue unavailable'))
   result={...job,status:'failed',...problem(e),estimated_remaining_seconds:null}
   if(!job.input)result.retryable=false
  }finally{if(dir)fs.rmSync(dir,{recursive:true,force:true})}
  result.updated=Date.now()
  if(result.status==='done'||!result.retryable)delete result.input
- for(let attempt=0;;attempt++){
-  try{await writeJob(result,true,etag);break}catch(e){
-   const current=await readJson(jobPath(job.job_id))
-   if(!current||current.asset_id!==job.asset_id||current.status==='cancelled'){
-    if(uploaded)await del([uploaded,uploaded.replace(/\.mp4$/,'.srt')],store())
-    return current?snapshot(current):{status:'cancelled',job_id:job.job_id}
-   }
-   if(current.status==='done')return snapshot(current)
-   if(attempt===2)throw e
-   await new Promise(resolve=>setTimeout(resolve,250*(attempt+1)))
+ const persisted=await finalize(result,etag,{
+  write:writeJob,
+  read:()=>version(job.job_id,true),
+  discard:async()=>{
+   if(uploaded)await del([uploaded,uploaded.replace(/\.mp4$/,'.srt')],store())
   }
- }
- console.log('Render',job.job_id,result.status)
- return snapshot(result)
+ })
+ console.log('Render',job.job_id,persisted.status)
+ return snapshot(persisted)
 }
 async function prepare(body){
  let story,key,root_id,parent_id

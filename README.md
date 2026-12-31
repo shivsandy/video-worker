@@ -110,3 +110,9 @@ Send the same bearer value as `MCP_SECRET`. The endpoint uses stateless Streamab
 `MCP client -> /api/mcp -> GitHub workflow_dispatch -> GitHub Actions -> MoneyPrinterTurbo CLI -> Actions artifact -> /api/render-download`
 
 The upstream project supports direct CLI rendering from a topic or a prepared script, and its current CLI documents `--video-subject`, `--video-script`, and `--stop-at video`. This integration uses those native entry points rather than reimplementing the renderer.
+
+### Phase 4 recovery checks
+
+Terminal writes use conditional versions. A lost acknowledgement triggers a read before retry. Only the same rendering generation may continue writing. A cancellation or replacement wins. Scheduling gets up to three attempts with bounded backoff. If all attempts fail, the worker fails closed and does not publish an export without a cleanup schedule. The expiry sweep also includes late completion metadata for expired videos and skips queued or recently started work. Temporary storage outages can delay cleanup. Signed access ends no later than the recorded expiry.
+
+The offline QA matrix now includes a 90-second, four-role cinematic export. It checks all 2,700 frames, H.264, AAC stereo at 48 kHz, caption generation, duplicate submission, lease release and the three-hour expiry window. CI uses offline test speech. Use a separate hosted render with speech_engine set to kokoro to verify neural inference.

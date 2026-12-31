@@ -10,3 +10,22 @@ module.exports=[
  {name:'education',quality:'cinematic',duration:60,scenes:[scene('kitchen','talk',10,'Today we will make a simple cake.'),scene('kitchen','talk',10,'Measure the flour and sugar.'),scene('kitchen','talk',10,'Mix the eggs with softened butter.'),scene('kitchen','talk',10,'Combine everything into a smooth batter.'),scene('kitchen','talk',10,'Bake until the cake is golden.'),scene('kitchen','talk',10,'Let it cool before serving.')]},
  {name:'silent',quality:'standard',duration:15,scenes:[scene('cave','jump',5,'',{captions:false,lighting:'fire'}),scene('cave','run',5,'',{captions:false,camera:'track'}),scene('forest','idle',5,'',{captions:false,lighting:'day'})]}
 ].map(({name,...story})=>({name,request_id:'phase4-20261230-'+name,prompt:'Phase 4 original fixture '+name,mode:'procedural',characters:cast,...story}))
+
+// Exercise the longest supported export with all four voice assignments.
+module.exports.push({
+ name:'long',request_id:'phase4-long-cast',prompt:'The last ferry. Four neighbors relight a harbor beacon.',
+ mode:'procedural',quality:'cinematic',duration:90,
+ characters:[...cast,{id:'sol',voice:'en-US-ChristopherNeural',outfit:'#694990'},{id:'ivy',voice:'en-US-AriaNeural',outfit:'#245b61'}],
+ scenes:[
+  ['kai','The last ferry is out there. Why is the beacon dark?'],
+  ['ren','The storm broke the switch. I found another way.'],
+  ['sol','I can hold the wires. Who has the spare lamp?'],
+  ['ivy','Here. Turn it toward the channel when I count to three.'],
+  ['kai','There! They saw us. Look at the lights turning back.'],
+  ['ren','Everyone made it home. Tomorrow we fix that switch.']
+ ].map(([speaker,text],i)=>scene('rooftop','talk',15,'',{
+  characters:i===0||i===5?['kai','ren','sol','ivy']:[speaker,i===1?'kai':i===2?'ivy':i===3?'sol':'ren'],
+  camera:'directed',lighting:'night',effects:i<3?['rain']:[],
+  dialogue:[{speaker,at:2,duration:10,text}]
+ }))
+})
