@@ -36,6 +36,7 @@ function progress(job,frames,started,now=Date.now()){
 }
 function problem(e){
  const message=String(e?.message??e??'Unknown error')
+ if(message.startsWith('Missing dialogue'))return {error_code:'SPEECH_UNAVAILABLE',retryable:true,error:message+'. Retry to reuse successful lines.'}
  if(e?.constructor?.name==='BusyError')return {error_code:'RENDER_BUSY',retryable:true,error:message}
  if(message.startsWith('Storage budget'))return {error_code:'STORAGE_BUDGET',retryable:false,error:message}
  if(e instanceof InputError||/^(Shorten narration|Speech exceeds)/.test(message))

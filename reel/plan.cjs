@@ -89,6 +89,10 @@ function plan(story,art={}){
    check(procedural&&Array.isArray(s.props)&&s.props.length<=4&&s.props.every(p=>p&&require("./assets.cjs").props.includes(p.id)&&[["x",16,344],["y",32,640]].every(([k,min,max])=>p[k]===undefined||Number.isInteger(p[k])&&p[k]>=min&&p[k]<=max)),label+"invalid procedural props.")
    extra.props=s.props.map(({id,x,y})=>({id,x,y}))
   }
+  if(s.delivery!=null){
+   check(typeof s.delivery==='string'&&Object.hasOwn(require('./direction.cjs').directions,s.delivery),label+'unsupported delivery.')
+   extra.delivery=s.delivery
+  }
   check(s.captions==null||typeof s.captions==='boolean',label+'captions must be boolean.')
   if(s.captions===false)extra.captions=false
   if(s.transition!=null){check(['cut','fade','wipe','dissolve'].includes(s.transition),label+'unsupported transition.');extra.transition=s.transition}
@@ -116,9 +120,10 @@ function plan(story,art={}){
     extra.dialogue=s.dialogue.map(d=>{
      check(d&&ids.includes(d.speaker)&&Number.isFinite(d.at)&&Number.isFinite(d.duration)&&d.at>=end&&d.duration>=1&&d.at+d.duration<=len,label+'dialogue must be ordered, nonoverlapping and within scene.')
      check(typeof d.text==='string'&&d.text.trim()&&d.text.length<=600&&!/[{}\\<>\x00-\x1f]/.test(d.text)&&d.text.trim().split(/\s+/).length<=3*d.duration,label+'invalid dialogue text or timing.')
+     check(d.delivery==null||typeof d.delivery==='string'&&Object.hasOwn(require('./direction.cjs').directions,d.delivery),label+'unsupported delivery.')
      check(d.voice==null||validVoice(d.voice),label+'unsupported dialogue voice.')
      end=d.at+d.duration
-     return {speaker:d.speaker,at:d.at,duration:d.duration,text:d.text.trim(),voice:d.voice||members.find(c=>c.id===d.speaker)?.voice}
+     return {speaker:d.speaker,delivery:d.delivery,at:d.at,duration:d.duration,text:d.text.trim(),voice:d.voice||members.find(c=>c.id===d.speaker)?.voice}
     })
    }
    if(s.moves!=null){

@@ -21,7 +21,7 @@ test('frame reuse matches independent frames and quality has correct timing',()=
  assert.equal(snapshot({status:'done',expires_at:100},100).status,'expired')
  assert.equal(snapshot({status:'done'},100).status,'done')
 })
-test('two simultaneous voices, repeated dialogue shared, local fallback only for failed lines',async()=>{
+test('two simultaneous voices, repeated dialogue shared, failed lines never use basic speech by default',async()=>{
  const sample=execFileSync(require('@ffmpeg-installer/ffmpeg').path,['-loglevel','error','-f','lavfi','-i','sine=frequency=400:duration=0.3','-f','mp3','pipe:1'])
  let current=0,max=0,requests=0
  class Voice{
@@ -40,7 +40,7 @@ test('two simultaneous voices, repeated dialogue shared, local fallback only for
  assert.equal(max,2)
  assert.equal(parts[0],parts[2])
  assert.ok(parts[1].audio.length)
- assert.ok(parts[3].offline&&parts[3].audio.length)
+ assert.equal(parts[3],null)
 })
 test('private usage pagination, safe history and conditional deletion',async t=>{
  const id='11111111-1111-1111-1111-111111111111'
@@ -79,7 +79,7 @@ test('four roles keep distinct male and female voices for the same sentence',asy
  const shots=require('../reel/plan.cjs').plan({...board,shots:board.scenes}).shots
  assert.deepEqual(shots.map(s=>s.voice),cast.map(c=>c.voice))
  const env=process.env
- process.env={...env,REEL_OFFLINE:'1',PIPER_BIN:'',VERCEL:''}
+ process.env={...env,REEL_OFFLINE:'1',REEL_ALLOW_BASIC_VOICE:'1',KOKORO_DIR:'',PIPER_BIN:'',VERCEL:''}
  t.after(()=>{process.env=env})
  const parts=await narrate({shots})
  assert.equal(new Set(parts.map(p=>require('node:crypto').createHash('sha256').update(p.audio).digest('hex'))).size,4)
@@ -88,4 +88,28 @@ test('prompt roles are respected when a woman speaks first',()=>{
  const {inspect}=require('../reel/story.cjs')
  const {characters}=inspect('plan_pixel_story',{prompt:'A woman and a man talking about their jobs.',duration:30}).storyboard
  assert.deepEqual(characters.map(c=>c.voice),['en-US-JennyNeural','en-US-GuyNeural'])
+})
+test('directed dialogue preserves words, controls delivery, and follows cast placement',()=>{
+ const {direct}=require('../reel/direction.cjs')
+ const shot={cast:[{id:'a'},{id:'b'}]}
+ const cue={subtitle:'Wait...',speaker:'a',at:0}
+ const a=direct(shot,cue),b=direct(shot,{...cue,speaker:'b',delivery:'shout'})
+ assert.equal(a.delivery,'hesitant');assert.equal(b.subtitle,cue.subtitle)
+ assert.ok(a.pan<0&&b.pan>0&&a.gain<b.gain)
+ const {plan}=require('../reel/plan.cjs')
+ assert.throws(()=>plan({prompt:'A forest',shots:[{location:'forest',subtitle:'Hello',delivery:'invalid'}]}),/delivery/)
+})
+test('audio quality gate rejects silence, clipping, wrong lengths and overlapping captions',()=>{
+ const {validate,checkLine,events}=require('../reel/stereo.cjs')
+ assert.throws(()=>checkLine(Buffer.alloc(4096),{index:0},new Set()),/Missing dialogue/)
+ const audio=new Float32Array(96000)
+ assert.throws(()=>validate(audio,2,[],[],new Set()),/duration/)
+ audio[0]=1
+ assert.throws(()=>validate(audio,1,[],[],new Set()),/Clipped/)
+ audio[0]=.1
+ assert.throws(()=>validate(audio,1,[],[[0,.6],[.5,.8]],new Set()),/subtitle/)
+ const result=validate(audio,1,[{speaker:'a',voice:'A',subtitle:'Hi'},{speaker:'a',voice:'B',subtitle:'Hi',index:1}],[],new Set())
+ assert.equal(result.warnings.length,2)
+ assert.deepEqual(events({moves:[{action:'throw',at:1,duration:2,contact:{at:2,breaks:true}}]}).map(c=>c[1]),['cloth','debris','land'])
+ assert.equal(require('../reel/jobs.cjs').problem(Error('Missing dialogue in scene 1')).retryable,true)
 })

@@ -9,7 +9,12 @@ async function main(){
  fs.mkdirSync(dir,{recursive:true})
  if(fs.readdirSync(dir).length)throw Error('Choose an empty output folder.')
  process.env.REEL_OFFLINE='1'
- await require('../reel/encode.cjs').render(story,dir)
+ const work=fs.mkdtempSync(path.join(dir,'.render-'))
+ try{
+  await require('../reel/encode.cjs').render(story,work)
+  for(const name of ['reel.mp4','captions.srt'])fs.renameSync(path.join(work,name),path.join(dir,name))
+  fs.writeFileSync(path.join(dir,'audio.json'),JSON.stringify(story.audioReport,null,2))
+ }finally{fs.rmSync(work,{force:true,recursive:true})}
  console.log(dir,story.voiceWarning||'')
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1})

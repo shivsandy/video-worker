@@ -68,11 +68,15 @@ function person(b,p,ch,t,shot,index){
  const jump=p.action==='jump'?55*Math.sin(Math.PI*p.phase):0,fall=p.action==='fall'?p.phase*55:0
  const x=p.x-(p.hit||0)*p.side*10,y=p.y-jump
  const cue=shot.dialogue?.find(d=>t>=d.at&&t<d.at+d.duration)
- const talking=cue?cue.speaker===ch.id:p.action==='talk'
+ const mouth=shot.visemes?.[Math.min(shot.visemes.length-1,Math.round(t*24))]
+ const speaking=mouth&&(mouth.speaker?mouth.speaker===ch.id:index===0)
+ const talking=mouth?speaking&&mouth.active:cue?cue.speaker===ch.id:shot.speaker?shot.speaker===ch.id:p.action==='talk'&&index===0
+ const listening=mouth?.active&&!speaking
+ const nod=listening?Math.sin(t*4+stable)*1.7:talking?Math.sin(t*6)*1.2:0
  const breath=Math.sin(t*3+stable%4)*1.5+(p.load||0)*8
  const damage=(shot.wear?.[ch.id]||0)+(shot.contacts||[]).filter(e=>e.at<=t&&!e.blocked&&e.target===ch.id).length
  const hip=[x,y-54+Math.abs(step)*3+fall],shoulder=[x+(p.tilt||0)+p.side*(p.strike*13-(p.load||0)*7+(p.action==='dodge'?-12:0)),hip[1]-48+breath]
- const head=[shoulder[0],shoulder[1]-24]
+ const head=[shoulder[0]+(listening?p.gaze*1.5:0),shoulder[1]-24+nod]
  const shadow=shot.lighting==='fire'?Math.sin(t*6)*9:shot.lighting==='day'?-15:8
  ellipse(b,p.x+shadow,503,31+jump*.12,6,0x242633)
  if(ch.sprite)return visual.sprite(b,ch,p,t,rect)
@@ -153,7 +157,7 @@ function person(b,p,ch,t,shot,index){
   ellipse(b,end[0],end[1],6,5,shade(skin,10))
  }
  rect(b,head[0]-6,head[1]+13,12,15,shade(skin,-22))
- ellipse(b,head[0],head[1],19,23,shade(skin,-40))
+ ellipse(b,head[0],head[1]+(speaking?mouth.open:0),19,23,shade(skin,-40))
  ellipse(b,head[0]-1,head[1]-1,16,21,skin)
  ellipse(b,head[0]-7,head[1]-5,5,12,shade(skin,16))
  ellipse(b,head[0],head[1]-14,20,12,hair)
@@ -165,7 +169,7 @@ function person(b,p,ch,t,shot,index){
  }
  if(shot.view==='back'){ellipse(b,head[0],head[1]-3,19,22,hair);return}
  if(profile){head[0]+=dir*8;rect(b,head[0]+dir*10,head[1],5,5,skin)}
- const emotion=expressionAt(shot,ch.id,t,p.hit?'fear':['punch','kick','clash','finisher','transform'].includes(p.action)?'angry':'neutral')
+ const emotion=speaking&&mouth.active&&mouth.face&&mouth.face!=='neutral'?mouth.face:expressionAt(shot,ch.id,t,p.hit?'fear':['punch','kick','clash','finisher','transform'].includes(p.action)?'angry':'neutral')
  for(let j=0;j<Math.min(3,damage);j++)segment(b,[x-11+j*6,hip[1]-22],[x-4+j*6,hip[1]-31],3,0x50343c)
  for(let j=0;j<4;j++){
   const hx=head[0]-14+j*7
@@ -179,8 +183,6 @@ function person(b,p,ch,t,shot,index){
   if(!blink)rect(b,ex-1+p.gaze,head[1]-5,3,3,p.action==='transform'?0xff544b:eyes)
   segment(b,[ex-4,head[1]-10+(emotion==='angry'?i*2:0)],[ex+4,head[1]-10-(emotion==='angry'?i*2:emotion==='sad'?i*2:0)],2,hair)
  }
- const mouth=shot.visemes?.[Math.min(shot.visemes.length-1,Math.round(t*24))]
- const speaking=mouth&&(mouth.speaker?mouth.speaker===ch.id:index===0)
  const shape=speaking?mouth.shape:'closed'
  const amp=speaking?mouth.open:0
  const mw=shape==='round'?4:shape==='wide'?10:7
@@ -189,8 +191,8 @@ function person(b,p,ch,t,shot,index){
  if(shape==='teeth')rect(b,head[0]-3,head[1]+8,6,2,0xffefd9)
  if(emotion==='happy'&&!amp)rect(b,head[0]-4,head[1]+9,8,2,0xf1cab1)
  if(emotion==='sad'&&!amp){rect(b,head[0]-4,head[1]+11,2,2,0x673943);rect(b,head[0]+3,head[1]+11,2,2,0x673943)}
- if(emotion==='fear'&&!amp)rect(b,head[0]-3,head[1]+9,6,4,0x673943)
- if(emotion==='surprised'&&!amp)ellipse(b,head[0],head[1]+10,3,4,0x673943)
+ if(emotion==='fear'&&!mouth&&!amp)rect(b,head[0]-3,head[1]+9,6,4,0x673943)
+ if(emotion==='surprised'&&!mouth&&!amp)ellipse(b,head[0],head[1]+10,3,4,0x673943)
 }
 function scene(shot){
  const {bg,mid,city,room,ground}=environment(shot)

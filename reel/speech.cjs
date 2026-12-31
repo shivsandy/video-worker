@@ -48,24 +48,33 @@ function offline(text,voice){
 }
 async function narrate(plan,checkpoint,Voice=EdgeTTS){
  plan={...plan,shots:plan.shots.map(s=>s.voice==='en-US-DavisNeural'?{...s,voice:'en-US-ChristopherNeural'}:s)}
- if(!process.env.VERCEL&&(process.env.PIPER_BIN||process.env.REEL_OFFLINE==='1')){
-  return plan.shots.map(s=>{
-   try{
-    const wav=require('./piper.cjs')(s.subtitle,s.voice)
-    if(wav)return {audio:execFileSync(ff,['-v','error','-i','pipe:0',...pcm,'pipe:1'],{input:wav,maxBuffer:32000000}),words:[],offline:true}
-   }catch{console.warn('Piper unavailable, using bundled voice')}
-   return offline(s.subtitle,s.voice)
-  })
+ if(!process.env.VERCEL&&(process.env.KOKORO_DIR||process.env.PIPER_BIN||process.env.REEL_OFFLINE==='1')){
+  const decodeWav=wav=>execFileSync(ff,['-v','error','-i','pipe:0',...pcm,'pipe:1'],{input:wav,maxBuffer:32000000})
+  if(process.env.KOKORO_DIR){
+   try{return require('./neural.cjs').batch(plan.shots,decodeWav)}
+   catch(e){
+    if(!process.env.PIPER_BIN)throw e
+    console.warn('Kokoro failed. Retrying entire cast with configured Piper models.')
+   }
+  }
+  if(process.env.PIPER_BIN){
+   const used=new Set(plan.shots.map(s=>s.voice||'en-US-AriaNeural'))
+   const models=new Set([...used].map(v=>require('./piper.cjs').modelFor(v,process.env)))
+   if(models.has(undefined)||models.size!==used.size)throw Error('Configure a distinct Piper model for every voice.')
+   return plan.shots.map(s=>({audio:decodeWav(require('./piper.cjs')(s.subtitle,s.voice)),words:[],engine:'piper'}))
+  }
+  if(process.env.REEL_ALLOW_BASIC_VOICE!=='1')throw Error('Set KOKORO_DIR or configure Piper. For basic test speech explicitly set REEL_ALLOW_BASIC_VOICE=1.')
+  return plan.shots.map(s=>offline(s.subtitle,s.voice))
  }
  const {digest}=require('./jobs.cjs')
  const deadline=Date.now()+85000
  const requests=new Map()
  let limited=false
- function synthesize(name,text,legacy){
+ function synthesize(name,text,legacy,pace=0){
   const settings={voice:name||process.env.REEL_VOICE||'en-US-AriaNeural',lang:'en-US',
-   outputFormat:'audio-24khz-96kbitrate-mono-mp3',rate:process.env.REEL_VOICE_RATE||'+0%',
+   outputFormat:'audio-24khz-96kbitrate-mono-mp3',rate:pace?(pace>0?'+':'')+pace+'%':process.env.REEL_VOICE_RATE||'+0%',
    pitch:process.env.REEL_VOICE_PITCH||'+0Hz',timeout:25000,saveSubtitles:true}
-  const key=digest(['natural-v1',settings,text])
+  const key=digest(['directed-v2',settings,text])
   if(!requests.has(key)){
    const load=async()=>{
     if(limited||Date.now()>=deadline)throw Error('Speech deferred')
@@ -90,7 +99,7 @@ async function narrate(plan,checkpoint,Voice=EdgeTTS){
  async function next(){
   while(cursor<shots.length){
    const i=cursor++,shot=shots[i]
-   try{parts[i]=await synthesize(shot.voice,shot.subtitle,shot.start)}
+   try{parts[i]=await synthesize(shot.voice,shot.subtitle,shot.start,shot.pace)}
    catch{
     // Never switch timbre mid-conversation unless explicitly requested.
     parts[i]=null
@@ -101,14 +110,14 @@ async function narrate(plan,checkpoint,Voice=EdgeTTS){
   }
  }
  // Preserve the single-request path for ordinary narration.
- if(!shots.some(s=>s.voice)){
+ if(!shots.some(s=>s.voice||s.pace)){
   const script=shots.map(s=>/[.!?]$/.test(s.subtitle)?s.subtitle:s.subtitle+'.').join(' ')
   try{
    const {words,audio}=await synthesize(null,script,'script')
    const splitParts=split(shots,words,audio)
    if(splitParts)return splitParts
    if(shots.length===1)return [{audio,words:[]}]
-  }catch{limited=true}
+  }catch(e){if(/429|rate limit/i.test(e.message))limited=true}
  }
  await Promise.all([next(),next()])
  return parts
@@ -130,5 +139,3 @@ function fit(audio,seconds,index){
  return {speech,tempo}
 }
 module.exports={split,narrate,fit}
-
-

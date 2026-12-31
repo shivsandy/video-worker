@@ -19,6 +19,7 @@ Module._load=function(n,...a){
  if(n==='node-edge-tts')return {EdgeTTS:class{async *streamAudio(){throw Error('Offline fixture')}}}
  return load.call(this,n,...a)
 }
+process.env.REEL_ALLOW_BASIC_VOICE='1' // Deterministic synthesis for network-free CI only.
 process.env.WORKER_SECRET='local-fixture';process.env.REELS_STORE_ID='local-fixture'
 const handler=require('../api/movie.js')
 Module._load=load
@@ -40,9 +41,10 @@ async function run(){
    const media=[...rows].find(([k])=>k.startsWith('reels/'+done.job_id)&&k.endsWith('.mp4'))
    const captions=[...rows].find(([k])=>k.startsWith('reels/'+done.job_id)&&k.endsWith('.srt'))
    const file=path.join(dir,f.name+'.mp4');fs.writeFileSync(file,media[1].data)
-   const {streams}=JSON.parse(execFileSync(require('@ffprobe-installer/ffprobe').path,['-v','error','-show_entries','stream=codec_name,width,height,nb_frames,duration,r_frame_rate','-of','json',file]))
+   const {streams}=JSON.parse(execFileSync(require('@ffprobe-installer/ffprobe').path,['-v','error','-show_entries','stream=codec_name,channels,sample_rate,width,height,nb_frames,duration,r_frame_rate','-of','json',file]))
    const video=streams.find(s=>s.codec_name==='h264'),audio=streams.find(s=>s.codec_name==='aac'),p=profile(f.quality)
    assert.equal(video.width,p.width);assert.equal(video.height,p.height);assert.equal(+video.nb_frames,p.fps*f.duration);assert.equal(+video.duration,f.duration);assert.ok(audio&&Math.abs(+audio.duration-f.duration)<.05)
+   assert.equal(audio.channels,2);assert.equal(+audio.sample_rate,48000);assert.equal(done.audio.channels,2)
    assert.equal(media[1].days,1)
    assert.equal(captions[1].days,1)
    if(['silent','combat'].includes(f.name))assert.equal(captions[1].data.toString().trim(),'')

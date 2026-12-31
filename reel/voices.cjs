@@ -1,9 +1,9 @@
 // One cast assignment per story, shared by script imports and generated shots.
 const profiles={
- 'en-US-GuyNeural':{gender:'male',variant:'m3',speed:176,pitch:50,shift:'+3Hz'},
- 'en-US-JennyNeural':{gender:'female',variant:'f3',speed:184,pitch:55,shift:'+20Hz'},
- 'en-US-ChristopherNeural':{gender:'male',variant:'m1',speed:158,pitch:38,shift:'-12Hz'},
- 'en-US-AriaNeural':{gender:'female',variant:'f2',speed:166,pitch:43,shift:'-18Hz'}
+ 'en-US-GuyNeural':{gender:'male',variant:'m3',speed:176,pitch:50},
+ 'en-US-JennyNeural':{gender:'female',variant:'f3',speed:184,pitch:55},
+ 'en-US-ChristopherNeural':{gender:'male',variant:'m1',speed:158,pitch:38},
+ 'en-US-AriaNeural':{gender:'female',variant:'f2',speed:166,pitch:43}
 }
 const voices=Object.keys(profiles)
 function assign(cast){

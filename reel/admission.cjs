@@ -35,6 +35,6 @@ async function release(store,lease){
  if(lease)await del(lease.path,{...store,ifMatch:lease.etag})
 }
 // Reserve headroom for the other slot and a small mux/speech/metadata margin.
-const maxExport=(8000+128)*125*90+4000000
-function estimatedBytes(kbps,seconds){return (kbps+128)*125*seconds+4000000}
+const maxExport=(8000+160)*125*90+4000000
+function estimatedBytes(kbps,seconds){return (kbps+160)*125*seconds+4000000}
 module.exports={acquire,release,slots,leaseMs,maxExport,estimatedBytes,BusyError}
