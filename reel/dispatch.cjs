@@ -25,7 +25,8 @@ async function older(job,store,read,blob=require('@vercel/blob'),now=Date.now())
   for(const row of page.blobs){
    const id=row.pathname.slice(5,-5)
    if(id===job.job_id||!/^jobs\/[a-f0-9-]{36}\.json$/.test(row.pathname)||new Date(row.uploadedAt).getTime()<now-queueMs)continue
-   const prior=await read(id,true)
+   // A stale or inaccessible unrelated row must not stall the whole queue.
+   const prior=await read(id,true).catch(()=>null)
    if(!prior||!active(prior.job,now))continue
    const p=prior.job
    if(p.created<job.created||p.created===job.created&&p.job_id<job.job_id)return true

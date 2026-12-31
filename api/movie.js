@@ -90,6 +90,10 @@ async function capacity(story){
   throw new InputError('Storage budget reached. Download and delete older reels or try preview.')
  return space
 }
+function diagnostic(e){
+ // Only stack locations, never Blob URLs, job inputs or request headers.
+ return String(e.stack||'').split('\n').filter(l=>/^ +at /.test(l)).slice(0,5).map(l=>l.split('?')[0].slice(0,125))
+}
 async function resume(id){
  const {job,etag}=await version(id)
  if(snapshot(job).status!=='queued')return {existing:snapshot(job)}
@@ -242,6 +246,14 @@ async function prepare(body){
   return reuse(existing)
  }
  if(job.queue_mode==='manual')return resume(id)
+ // Start immediately on spare capacity. The durable message covers a busy
+ // slot or interrupted request. Both paths use the same conditional claim.
+ if(automatic){
+  const wake={id,generation:job.delivery_id}
+  waitUntil(module.exports.dispatch(wake,1).catch(e=>{
+   if(!(e instanceof queue.Pending))console.warn('Immediate dispatch deferred',id,e.name,diagnostic(e))
+  }))
+ }
  return lease?{job,story,lease,etag:saved.etag}:{existing:snapshot(job)}
  }catch(e){try{await release(store(),lease)}catch{console.warn('Render lease will expire')}throw e}
 }
@@ -277,7 +289,7 @@ module.exports=async(req,res)=>{
   return res.status(result.status==='done'?200:422).json(await signed(result))
  }catch(e){
   const info=problem(e)
-  if(!(e instanceof InputError))console.error('Movie request failed',e.code||e.name,info.error_code)
+  if(!(e instanceof InputError))console.error('Movie request failed',e.code||e.name,info.error_code,diagnostic(e))
   return res.status(e instanceof InputError?400:503).json(info)
  }
 }

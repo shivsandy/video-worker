@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict')
 const Module=require('node:module')
-test('hosted queue finishes a real MP4 through the callback alone, without polling or resume',async t=>{
+test('hosted queue finishes a real MP4 through background dispatch, without polling or resume',async t=>{
  const rows=new Map(),messages=[],tasks=[]
  let rev=0
  const blob={
@@ -27,10 +27,10 @@ test('hosted queue finishes a real MP4 through the callback alone, without polli
  assert.equal(first.status,'queued')
  assert.equal(first.queue_mode,'automatic')
  assert.equal(again.job_id,first.job_id)
- assert.equal(messages.length,1);assert.equal(tasks.length,0)
+ assert.equal(messages.length,1);assert.equal(tasks.length,1)
  assert.equal(messages[0].topic,'reel-render')
  assert.equal(messages[0].body.id,first.job_id)
- await callback(messages[0].body,{deliveryCount:1})
+ await Promise.all(tasks)
  const done=JSON.parse(rows.get('jobs/'+first.job_id+'.json').data)
  assert.equal(done.status,'done');assert.equal(done.frames_completed,180)
  assert.equal(done.attempts,1);assert.equal(done.input,undefined)
