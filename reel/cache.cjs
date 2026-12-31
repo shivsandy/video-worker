@@ -8,7 +8,7 @@ function cache(store,stats,blob=require('@vercel/blob')){
  return async(shot,w,h,fps)=>{
   const frames=Math.round(shot.duration*fps)
   if(!shot.procedural||frames>180)return null
-  const key='frames/v11/'+digest([{...shot,start:shot.diagram==='orbits'||shot.effects?.length||['harbor','beach','river','waterfall','station','garden','meadow','forest','snow'].includes(shot.location)?shot.start:shot.camera==='directed'&&shot.start===0?1:0,transition:null},w,h,fps])+'.bin'
+  const key='frames/v12/'+digest([{...shot,start:shot.diagram==='orbits'||shot.effects?.length||['harbor','beach','river','waterfall','station','garden','meadow','forest','snow'].includes(shot.location)?shot.start:shot.camera==='directed'&&shot.start===0?1:0,transition:null},w,h,fps])+'.bin'
   const limit=3000000
   try{
    const row=await blob.get(key,{...store,useCache:false})

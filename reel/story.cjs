@@ -101,6 +101,8 @@ function inspect(operation,input={}){
   for(let i=0,j=0;i<rgb.length;i+=3,j+=4){png.data[j]=rgb[i];png.data[j+1]=rgb[i+1];png.data[j+2]=rgb[i+2];png.data[j+3]=255}
   return {scene_index:index,at,png:PNG.sync.write(png).toString('base64')}
  }
- return {valid:true,warnings,estimate,direction:board.direction,storyboard:{prompt:board.prompt,mode:story.mode,duration:story.duration,quality,characters:require('./voices.cjs').assign(board.characters||[]),scenes:board.scenes||story.shots.map(({duration,location,action,camera,subtitle})=>({duration,location,action,camera,subtitle}))}}
+ const combat=require('./choreography.cjs').review(story.shots)
+ for(const m of combat)if(m.outcome==='missed')warnings.push('Scene '+m.scene+' at '+m.at+'s: '+m.actor+' missed '+m.target+'.')
+ return {valid:true,combat,warnings,estimate,direction:board.direction,storyboard:{prompt:board.prompt,mode:story.mode,duration:story.duration,quality,characters:require('./voices.cjs').assign(board.characters||[]),scenes:board.scenes||story.shots.map(({duration,location,action,camera,subtitle})=>({duration,location,action,camera,subtitle}))}}
 }
 module.exports={inspect}

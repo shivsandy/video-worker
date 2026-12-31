@@ -26,14 +26,29 @@ function exchange(cast,duration,climax,aerial){
   const actor=cast[lead],target=cast[1-lead]
   const last=history.get(actor.id),final=climax&&i===count-1
   const power=actor.style==='power',swift=actor.style==='swift'
-  const action=final?'finisher':last==='grab'?'throw':power&&climax&&!last?'grab':
+  const action=final?'finisher':last==='grab'?'throw':power&&climax&&!last&&i+2<count?'grab':
    aerial&&i===count-2?'airkick':swift&&last!=='kick'?'kick':last==='punch'?'kick':'punch'
   const defense=!climax&&i<2?(i?'dodge':'block'):undefined
   const length=Math.min(step*.96,swift?1.05:power?1.55:1.3)
-  moves.push({actor:actor.id,target:target.id,action,at:i*step,duration:length,defense})
+  // Reserve the end of this beat for a grip so the throw starts
+  // without a neutral frame, even when the beats are widely spaced.
+  const at=action==='grab'?(i+1)*step-length:i*step
+  moves.push({actor:actor.id,target:target.id,action,at,duration:length,defense})
   history.set(actor.id,action)
   if(action!=='grab')lead=1-lead
  }
  return moves
 }
-module.exports={compile,exchange}
+function review(shots){
+ const rows=[]
+ for(const [i,shot] of shots.entries())for(const m of shot.moves||[]){
+  if(!attacks.includes(m.action))continue
+  const contact=m.contact,hit=m.landing||contact
+  const outcome=!contact?(m.defense==='dodge'?'dodged':'missed'):contact.blocked?'blocked':
+   m.landing?'landed':m.action==='grab'?'held':'hit'
+  rows.push({scene:i+1,actor:m.actor,target:m.target,action:m.action,outcome,
+   at:+(hit?.at??m.at+m.duration/2).toFixed(4),...(hit?{point:hit.point.map(Math.round)}:{})})
+ }
+ return rows
+}
+module.exports={compile,exchange,review}

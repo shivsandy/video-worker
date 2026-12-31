@@ -34,10 +34,12 @@ function planets(b,t,rect,ellipse){
  }
 }
 function ruin(b,shot,t,rect,line){
- const e=shot.contacts?.find(e=>e.breaks&&e.at<=t)
- if(!shot.ruins&&!e)return
- for(let j=0;j<12;j++){
-  const x=177+j*5*(j%2?1:-1)
+ const marks=[...(shot.cracks||[])]
+ for(const e of shot.impacts||shot.contacts||[]){
+  if(e.breaks&&e.at<=t&&!marks.some(x=>Math.abs(x-e.point[0])<20))marks.push(e.point[0])
+ }
+ for(const center of marks)for(let j=0;j<12;j++){
+  const x=Math.round(center)+j*5*(j%2?1:-1)
   line(b,[x,500+j*4],[x+(j%3-1)*22,507+j*4],3,0x252538)
   rect(b,x,506+j*4,9,4,0x828293)
  }

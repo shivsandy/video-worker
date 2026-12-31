@@ -21,6 +21,11 @@ function events(shot){
  for(const m of shot.moves||[shot]){
   if(['land','fall','jump','fly'].includes(m.action))cues.push([(m.at||0)+m.duration*(m.action==='land'?.45:m.action==='jump'?.84:.96),'land'])
   if(!shot.moves)continue
+  if(m.action==='grab'&&m.contact)cues.push([m.contact.at,'cloth'])
+  if(m.landing){
+   cues.push([m.at+.27*m.duration,'cloth'],[m.landing.at,'land'],[m.landing.at+.025,'debris'])
+   continue
+  }
   if(['kick','punch','airkick','throw','dash','finisher'].includes(m.action)){
    cues.push([m.at+.27*m.duration,'cloth'])
    if(m.contact?.breaks)cues.push([m.contact.at+.06,'debris'])
@@ -29,7 +34,7 @@ function events(shot){
   }
  }
  for(const d of shot.dialogue||[])if(d.at>=.2)cues.push([d.at-.16,'breath'])
- return cues.sort((a,b)=>a[0]-b[0])
+ return cues.filter(([at])=>shot.duration==null||at<shot.duration).sort((a,b)=>a[0]-b[0])
 }
 function foley(shot){
  const list=events(shot)

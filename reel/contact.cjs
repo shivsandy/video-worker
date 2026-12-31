@@ -45,20 +45,40 @@ function resolve(m,cast){
  }
  return null
 }
+// Pose time pauses at contact, then catches up before recovery. Invert
+// that same clock to put the ground cue on the first grounded sample.
+const flight=.34
+function holdTime(m,e){
+ return e?Math.min(.09,(e.blocked?.035:.065)/m.duration):0
+}
+function throwX(target,side,dt,force){
+ const travel=smooth(dt/flight)*(1-smooth((dt-flight)/(.5-flight)))
+ return clamp(target+side*force*travel,38,322)
+}
+function impact(m,e){
+ if(e.blocked)return e
+ if(m.action==='grab')return null
+ if(m.action!=='throw')return e
+ const hold=holdTime(m,e)
+ const at=e.at+m.duration*(hold+flight*(.5-hold)/.5)
+ const x=throwX(m.opponent,Math.sign(m.opponent-m.origin),flight,e.force)
+ return {at,point:[x,500],target:e.target,blocked:false,breaks:true,landing:true}
+}
 function prepare(shots){
- const damage=Object.create(null),broken=new Set(),destroyed=new Set()
+ const damage=Object.create(null),broken=new Map(),destroyed=new Set()
  let previous
  for(const shot of shots){
   require('./choreography.cjs').compile(shot)
   require('./blocking.cjs').compile(shot,previous)
   previous=shot
   shot.wear={...damage};shot.ruins=broken.has(shot.location)
+  if(shot.ruins)shot.cracks=[...broken.get(shot.location)]
   for(const [i,prop] of (shot.props||[]).entries()){
    prop.x??=180+(i-(shot.props.length-1)/2)*42
    prop.y??=['kitchen','bakery'].includes(shot.location)?443:540
    if(destroyed.has(JSON.stringify([shot.location,prop.id,prop.x,prop.y])))prop.brokenAt=0
   }
-  shot.contacts=[]
+  shot.contacts=[];shot.impacts=[]
   for(const [i,m] of (shot.moves||[]).entries()){
    const prior=shot.moves[i-1]
    if(m.action==='throw'&&prior?.action==='grab'&&prior.contact&&!prior.contact.blocked&&
@@ -71,11 +91,17 @@ function prepare(shots){
    if(m.action==='finisher')event.ability=shot.cast.find(c=>c.id===m.actor).ability
    m.contact=event;shot.contacts.push(event)
    if(!event.blocked)damage[m.target]=Math.min(3,(damage[m.target]||0)+1)
-   if(event.breaks){
-    broken.add(shot.location)
+   const hit=impact(m,event)
+   if(!hit)continue
+   shot.impacts.push(hit)
+   if(hit.landing)m.landing=hit
+   if(hit.breaks){
+    const marks=broken.get(shot.location)||[]
+    if(!marks.some(x=>Math.abs(x-hit.point[0])<20))marks.push(hit.point[0])
+    broken.set(shot.location,marks)
     for(const prop of shot.props||[]){
-     if(prop.brokenAt!=null||Math.abs(prop.x-event.point[0])>60||Math.abs(prop.y-500)>48)continue
-     prop.brokenAt=event.at
+     if(prop.brokenAt!=null||Math.abs(prop.x-hit.point[0])>60||Math.abs(prop.y-500)>48)continue
+     prop.brokenAt=hit.at
      destroyed.add(JSON.stringify([shot.location,prop.id,prop.x,prop.y]))
     }
    }
@@ -83,7 +109,7 @@ function prepare(shots){
  }
 }
 function animate(shot,m,people){
- const e=m.contact,hold=e?Math.min(.09,(e.blocked?.035:.065)/m.duration):0
+ const e=m.contact,hold=holdTime(m,e)
  const p=e&&m.phase>e.phase?e.phase+Math.max(0,m.phase-e.phase-hold)*(.5/(.5-hold)):m.phase
  const v=pose(m,p,shot.cast),a=people[v.a],b=people[v.b]
  const dt=p-(e?.phase??.5),reaction=dt<0?0:smooth(dt/.15)*(1-smooth((dt-.19)/.31))
@@ -92,7 +118,9 @@ function animate(shot,m,people){
  Object.assign(b,{x:clamp(v.target+v.side*reaction*(held?-14:e?.force||0),38,322),action:m.defense||'idle',hit:e&&!e.blocked?reaction:0,side:-v.side})
  if(e&&!e.blocked&&grip(m)){
   if(m.action==='throw'){
-   const u=clamp(dt/.34,0,1),arc=4*u*(1-u)
+   const u=clamp(dt/flight,0,1),arc=4*u*(1-u)
+   b.x=throwX(v.target,v.side,dt,e.force)
+   b.hit=smooth(dt/flight)*(1-smooth((dt-flight)/(.5-flight)))
    b.y-=80*arc;b.tilt=v.side*arc*33
   }else{b.y-=14*reaction;b.tilt=-v.side*12*reaction}
  }

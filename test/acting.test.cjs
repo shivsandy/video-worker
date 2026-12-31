@@ -132,3 +132,41 @@ test('layered reference retains crown and chest pixels through a render and cach
  assert.ok(frame.includes(Buffer.from([231,18,186])))
  assert.deepEqual(scene(JSON.parse(JSON.stringify(shot)))(18),frame)
 })
+test('throw impact, prop break, damage marks and landing sound share the grounded pose',()=>{
+ const [shot,next]=build({moves:[{...move,action:'grab'},{...move,action:'throw',at:2}],
+  props:[{id:'book',x:296,y:500},{id:'book',x:200,y:500}]})
+ const [hit]=shot.impacts
+ assert.ok(hit.landing&&hit.at>3.68&&hit.at<4)
+ assert.deepEqual(impactTimes(shot),[hit.at])
+ assert.ok(staging(shot,hit.at-.1,2)[1].y<500)
+ const b=staging(shot,hit.at,2)[1]
+ assert.ok(Math.abs(b.y-500)<1e-5&&Math.abs(b.x-hit.point[0])<1e-5)
+ assert.equal(shot.props[0].brokenAt,hit.at)
+ assert.equal(shot.props[1].brokenAt,undefined)
+ assert.deepEqual(next.cracks,[hit.point[0]])
+ assert.ok(require('../reel/stereo.cjs').events(shot).some(([t,k])=>k==='land'&&t===hit.at))
+})
+test('guarded and evaded throws cause no debris, landing or persistent cracks',()=>{
+ for(const defense of ['block','dodge']){
+  const [shot,next]=build({moves:[{...move,action:'throw',defense}]})
+  assert.equal(next.ruins,false)
+  assert.equal(shot.impacts.length,defense==='block'?1:0)
+  assert.ok(!require('../reel/stereo.cjs').events(shot).some(([,k])=>['land','debris'].includes(k)))
+ }
+})
+test('combat review follows the compiled counter and uses scene-local time',()=>{
+ const [shot]=build({moves:[{...move,defense:'counter'}]})
+ const rows=require('../reel/choreography.cjs').review([shot])
+ assert.deepEqual(rows.map(m=>[m.actor,m.outcome,m.at]),[['a','dodged',.5],['b','hit',1.5]])
+})
+test('generated grips always lead directly to a throw before the finisher',()=>{
+ for(const seconds of [2,5,9,15,30,60,90]){
+  const list=exchange(characters,seconds,true,false)
+  if(seconds>=5)assert.ok(list.some(m=>m.action==='grab'))
+  for(const [i,m] of list.entries())if(m.action==='grab'){
+   assert.equal(list[i+1].action,'throw')
+   assert.equal(list[i+1].actor,m.actor)
+   assert.ok(Math.abs(m.at+m.duration-list[i+1].at)<1e-8)
+  }
+ }
+})

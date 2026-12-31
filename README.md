@@ -124,3 +124,9 @@ The offline QA matrix now includes a 90-second, four-role cinematic export. It c
 Select kokoro for on-worker neural speech with model timing, edge for online speech, or auto to allow hosted Edge fallback. Locally, strict Kokoro requires KOKORO_DIR. Set REEL_NODE_TTS=1 for the Node CPU implementation. Offline mode refuses explicit Edge. Character voices persist across scenes unless overridden per line. Christopher, Guy, Aria and Jenny select Michael, Fenrir, Heart and Bella respectively on Kokoro.
 
 Completed jobs expose audio.cast with speaker, provider, voice ID and line count, plus audio.phoneme_lines and audio.viseme_fps. Mouth samples follow the export clock (12/24/30 fps). Edge timing is estimated. Select a fresh job to regenerate older exports.
+
+### Phase 9 combat choreography
+
+In a procedural scene with two or more jointed actors, open the timeline and expand Combat choreography. Add, edit or remove timed attacks. A grab followed immediately by a throw with the same pair retains the grip. Defense can block, dodge or reserve half a move for a counter (minimum total one second). Validate after editing.
+
+Studio and validate_storyboard report compiled combat outcomes. Scene numbers start at one. Times are seconds relative to the scene. Points use the 360 × 640 logical stage. A dodge has no contact point. A throw reports ground contact after hit-stop. Impact sound, debris, camera and nearby prop damage use the landing event. Cracks persist at their stage positions when a location is revisited. Existing completed exports stay unchanged.

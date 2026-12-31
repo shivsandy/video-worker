@@ -7,7 +7,7 @@ function debris(x,y,i,t){
  return [x+vx*age,u<0?y-vy*age+g*age*age/2:Math.min(500,500-bounce*u+g*u*u/2)]
 }
 function effects(b,shot,t,rect,line){
- for(const e of shot.contacts||[]){
+ for(const e of shot.impacts||shot.contacts||[]){
   const age=t-e.at
   if(age<0||age>1||e.blocked)continue
   const [x,y]=e.point

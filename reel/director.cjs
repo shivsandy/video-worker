@@ -30,7 +30,7 @@ function coverage(shot,t,people,cast){
  if(mode==='duel'&&people.length){
   const frame=frameDuel(people)
   zoom=frame.zoom;center=frame.center
-  const hit=shot.contacts?.find(e=>t>=e.at&&t<e.at+.24&&!e.blocked)
+  const hit=(shot.impacts||shot.contacts)?.find(e=>t>=e.at&&t<e.at+.24&&!e.blocked)
   if(hit)roll=.017*Math.sin((t-hit.at)*26)*(1-(t-hit.at)/.24)
  }else if(['reaction','shoulder','detail'].includes(mode)&&p){
   zoom=(mode==='detail'?4.2:mode==='reaction'?3.25:2.6)+smooth(u)*.15

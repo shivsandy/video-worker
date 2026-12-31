@@ -36,7 +36,7 @@ function moveAt(shot,t){
 }
 function impactTimes(shot){
  if(shot.explicitCast&&shot.cast.length<2||shot.cast?.length===1)return []
- if(shot.moves&&shot.contacts)return shot.contacts.map(e=>e.at)
+ if(shot.moves&&shot.contacts)return (shot.impacts||shot.contacts).map(e=>e.at)
  if(shot.moves)return shot.moves.filter(m=>attacks.includes(m.action)).map(m=>m.at+m.duration*.5)
  if(!attacks.includes(shot.action))return []
  return [shot.duration/2]

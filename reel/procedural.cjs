@@ -298,7 +298,7 @@ function scene(shot){
   if(intensity&&shot.effects?.includes('rain'))visual.wet(b,clock,scale,widthPx)
   physics.effects(b,shot,t,rect,segment)
   visual.ruin(b,shot,t,rect,segment)
-  const contact=shot.contacts?.find(e=>t>=e.at&&t-e.at<.2)
+  const contact=(shot.impacts||shot.contacts)?.find(e=>t>=e.at&&t-e.at<.2)
   const delta=shot.moves?(contact?t-contact.at:Infinity):Math.min(...hits.map(h=>Math.abs(t-h)),Infinity)
   if(delta<.2&&(!directed||!contact?.blocked)){
    const r=directed?6+delta*85:12+delta*190;const attacker=people.find(p=>p.strike>.1),victim=people.find(p=>p.hit>.1)||people.find(p=>p!==attacker);const cx=contact?contact.point[0]:attacker&&victim?(attacker.x+victim.x)/2:180,cy=contact?contact.point[1]:attacker?.action==='kick'?438:405;for(let i=0;i<(directed?6:14);i++){const a=i*Math.PI/(directed?3:7);segment(b,[cx+Math.cos(a)*r*.4,cy+Math.sin(a)*r*.4],[cx+Math.cos(a)*r,cy+Math.sin(a)*r],3,i%2?0xffc86e:0xfff3d0)}
