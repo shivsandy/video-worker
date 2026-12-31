@@ -40,7 +40,16 @@ test('three hour cutoff, conditional removal and scheduling',async()=>{
  const rows=[...paths,'foreign/x','leases/render-0.json'].map(pathname=>({pathname,uploadedAt:new Date(now-lifetime),etag:'old'}))
  rows.push({...rows[0],uploadedAt:new Date(now-lifetime+1),etag:'new'})
  const removed=[]
- await sweep({},now-lifetime,{list:async()=>({blobs:rows}),del:async(path,o)=>{assert.equal(o.ifMatch,'old');removed.push(path)}})
+ await sweep({},now-lifetime,{get:async()=>null,list:async()=>({blobs:rows}),del:async(path,o)=>{assert.equal(o.ifMatch,'old');removed.push(path)}})
  assert.deepEqual(removed,paths)
  await schedule(Date.now()+lifetime,async(topic,payload,options)=>{assert.equal(topic,'reel-expiry');assert.equal(options.delaySeconds,10800)})
+})
+test('expiry protects active jobs and media until completion plus three hours',async()=>{
+ const {lifetime,sweep}=require('../reel/retention.cjs')
+ const id='11111111-1111-1111-1111-111111111111',now=Date.now()
+ const rows=['jobs/'+id+'.json','reels/'+id+'.mp4','reels/'+id+'.srt'].map(pathname=>({pathname,etag:'a',uploadedAt:new Date(now-lifetime-5000)}))
+ for(const [status,expires_at,count] of [['queued',0,0],['rendering',0,0],['done',now+5,0],['done',now,3]]){
+  const result=await sweep({},now-lifetime,{list:async()=>({blobs:rows}),get:async()=>({stream:JSON.stringify({job_id:id,status,expires_at})}),del:async()=>{}})
+  assert.equal(result,count)
+ }
 })

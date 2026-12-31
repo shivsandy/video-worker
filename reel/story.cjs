@@ -10,7 +10,7 @@ const fail=message=>{throw new InputError(message)}
 function draft(input,warnings){
  const prompt=input.prompt
  if(typeof prompt!=='string'||!prompt.trim()||prompt.length>4000)fail('Provide 1–4000 characters.')
- const directed=require('./screenplay.cjs').compile(input,locations,warnings)
+ const directed=require('./script.cjs').read(input,locations,warnings)||require('./screenplay.cjs').compile(input,locations,warnings)
  if(directed)return directed
 
  const taj=/taj mahal/i.test(prompt),cake=/cake|baking/i.test(prompt)

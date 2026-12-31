@@ -1,6 +1,8 @@
 // Deterministic layered pixel scene at the native artwork resolution.
 const physics=require('./physics.cjs')
 const reference=require('./reference.cjs')
+const director=require('./director.cjs')
+const lighting=require('./lighting.cjs')
 const acting=require('./acting.cjs')
 const visual=require('./visual.cjs')
 const {grip,stride,decorate}=require('./stage.cjs')
@@ -186,7 +188,7 @@ function person(b,p,ch,t,shot,index){
  ellipse(b,head[0],head[1]+(speaking?mouth.open:0),19,23,shade(skin,-40))
  ellipse(b,head[0]-1,head[1]-1,16,21,skin)
  ellipse(b,head[0]-7,head[1]-5,5,12,shade(skin,16))
- ellipse(b,head[0],head[1]-14,20,12,hair)
+ ellipse(b,head[0],head[1]-18,20,8,hair)
  const style=ch.hairstyle||'spiky'
  if(style==='spiky')for(let i=0;i<5;i++)poly(b,[[head[0]-19+i*8,head[1]-13],[head[0]-17+i*8,head[1]-28-(i%2)*5],[head[0]-7+i*8,head[1]-13]],hair)
  if(style==='long'){rect(b,head[0]-19,head[1]-10,6,32,hair);rect(b,head[0]+13,head[1]-10,6,32,hair)}
@@ -202,13 +204,23 @@ function person(b,p,ch,t,shot,index){
   const hx=head[0]-14+j*7
   segment(b,[hx,head[1]-19],[hx+3+Math.sin(t*3+j)*2,head[1]-13],3,shade(hair,28))
  }
+ const gaze=profile?0:p.gaze||0
+ rect(b,head[0]+gaze-1,head[1]+1,3,4,shade(skin,-22))
+ rect(b,head[0]+gaze-2,head[1]+4,5,1,shade(skin,-37))
+ for(const sign of [-1,1])rect(b,head[0]+sign*10-2,head[1]+4,5,2,shade(skin,-13))
  const blink=Math.sin((t+stable%7)*1.9)>(emotion==='exhausted'?.87:.99)
  for(let i of [-1,1]){
   if(profile&&i!==dir)continue
   if(Math.abs(pose.turn)<.45&&i!==p.side)continue
   const ex=head[0]+(fighting?p.side*3:0)+i*7+4*p.side*Math.sin(Math.acos(pose.turn))
-  rect(b,ex-4,head[1]-6,8,blink?1:emotion==='fear'||emotion==='surprised'?6:4,0x312c36)
-  if(!blink)rect(b,ex-1+p.gaze,head[1]-5,3,3,p.action==='transform'?0xff544b:eyes)
+  const tall=emotion==='fear'||emotion==='surprised'?7:5
+  rect(b,ex-4,head[1]-6,8,blink?1:tall,0x312c36)
+  if(!blink){
+   rect(b,ex-4,head[1]-5,8,tall-1,0xffe7cc)
+   rect(b,ex-2+gaze,head[1]-5,4,tall-1,p.action==='transform'?0xff544b:ch.eyes?eyes:0x322c36)
+   rect(b,ex-1+gaze,head[1]-5,2,tall-1,0x281e2e)
+   rect(b,ex-2+gaze,head[1]-5,1,1,0xffffff)
+  }
   const brow=head[1]-10+(emotion==='confused'?i*3:emotion==='exhausted'?3:0)
   const slope=emotion==='angry'||emotion==='determined'?2*i:emotion==='sad'?-2*i:0
   segment(b,[ex-4,brow+slope],[ex+4,brow-slope],2,hair)
@@ -228,17 +240,21 @@ function scene(shot){
  const {bg,mid,city,room,ground}=environment(shot)
  const scratch=Buffer.allocUnsafe(bg.length),cols=new Int32Array(widthPx)
  const cast=shot.cast?.length||shot.explicitCast?shot.cast:Array.from({length:['talk','clash','standoff','finisher','transform','punch','kick'].includes(shot.action)?2:1},(_,i)=>({id:'default'+i}))
+ const directed=director.modes.includes(shot.camera)
+ const [red,green,blue]=lighting.palette(shot)
  const hits=cast.length>1?impactTimes(shot):[]
  return (f,output)=>{
   bg.copy(scratch)
   const t=f/24,u=clamp(t/shot.duration,0,1),b=scratch
-  const pan=shot.camera==='pan'?(u-.5)*36:shot.camera==='track'?(u-.5)*48:0
+  const people=staging(shot,t,cast.length)
+  const view=directed?director.coverage(shot,t,people,cast):null
+  const pan=view?(view.center-180)*.19+u*7:shot.camera==='pan'?(u-.5)*36:shot.camera==='track'?(u-.5)*48:0
   for(const m of mid){
    const x=m.x-pan*.45
    if(city){rect(b,x,460-m.h,m.w,m.h,0x34435b);rect(b,x,460-m.h,m.w,4,0x8092a0);for(let y=470-m.h;y<438;y+=27)for(let dx=5;dx<m.w-5;dx+=13)rect(b,x+dx,y,7,12,(Math.floor(y/27)+dx)%3?0x8e806e:0xdec08b)}
    else {rect(b,x+20,460-m.h/2,11,m.h/2,0x594941);for(let j=0;j<3;j++)poly(b,[[x+25,460-m.h-j*12],[x-5+j*4,425-j*30],[x+55-j*4,425-j*30]],shot.location==='snow'?0x8ba7aa:0x2f5147)}
   }
-  const people=staging(shot,t,cast.length)
+  if(directed)lighting.practical(b,shot,pan,t,rect,ellipse,segment)
   const speaker=shot.dialogue?.find(d=>t>=d.at&&t<d.at+d.duration)?.speaker
   const focus=people[cast.findIndex(c=>c.id===speaker)]
   people.forEach((p,i)=>{p.gaze=Math.sign(((focus&&p!==focus?focus:people[i?0:1])?.x??p.x)-p.x)*2})
@@ -256,8 +272,8 @@ function scene(shot){
   visual.ruin(b,shot,t,rect,segment)
   const contact=shot.contacts?.find(e=>t>=e.at&&t-e.at<.2)
   const delta=shot.moves?(contact?t-contact.at:Infinity):Math.min(...hits.map(h=>Math.abs(t-h)),Infinity)
-  if(delta<.2){
-   const r=12+delta*190;const attacker=people.find(p=>p.strike>.1),victim=people.find(p=>p.hit>.1)||people.find(p=>p!==attacker);const cx=contact?contact.point[0]:attacker&&victim?(attacker.x+victim.x)/2:180,cy=contact?contact.point[1]:attacker?.action==='kick'?438:405;for(let i=0;i<14;i++){const a=i*Math.PI/7;segment(b,[cx+Math.cos(a)*r*.4,cy+Math.sin(a)*r*.4],[cx+Math.cos(a)*r,cy+Math.sin(a)*r],3,i%2?0xffc86e:0xfff3d0)}
+  if(delta<.2&&(!directed||!contact?.blocked)){
+   const r=directed?6+delta*85:12+delta*190;const attacker=people.find(p=>p.strike>.1),victim=people.find(p=>p.hit>.1)||people.find(p=>p!==attacker);const cx=contact?contact.point[0]:attacker&&victim?(attacker.x+victim.x)/2:180,cy=contact?contact.point[1]:attacker?.action==='kick'?438:405;for(let i=0;i<(directed?6:14);i++){const a=i*Math.PI/(directed?3:7);segment(b,[cx+Math.cos(a)*r*.4,cy+Math.sin(a)*r*.4],[cx+Math.cos(a)*r,cy+Math.sin(a)*r],3,i%2?0xffc86e:0xfff3d0)}
   }
   for(const effect of shot.effects||[])for(let i=0;i<56;i++){
    const x=((i*73+Math.floor(t*(effect==='rain'?62:12)))%W+W)%W,y=((i*113+Math.floor(t*(effect==='rain'?260:-45)))%H+H)%H
@@ -268,14 +284,44 @@ function scene(shot){
    if(effect==='fire'&&y>385)rect(b,x,y,3,5,i%2?0xffae56:0xc64d34)
    if(effect==='smoke'&&y>200)ellipse(b,x,y,5,3,0x656474)
   }
-  const glow=shot.lighting==='fire'||shot.effects?.includes('fire'),flash=shot.effects?.includes('lightning')&&Math.floor(f)%97<3
+  const blast=directed&&contact&&!contact.blocked&&contact.ability&&delta<.1
+  const glow=shot.lighting==='fire'||shot.effects?.includes('fire'),flash=blast||shot.effects?.includes('lightning')&&Math.floor(f)%97<3
   if(glow||flash){for(let y=0;y<H;y+=4){const light=flash?42:Math.max(0,28-Math.abs(y-430)/8)*(0.8+.2*Math.sin(t*8));for(let j=y*scale*widthPx*3;j<Math.min(b.length,(y+4)*scale*widthPx*3);j+=3){b[j]=Math.min(255,b[j]+light);b[j+1]=Math.min(255,b[j+1]+light*.55);b[j+2]=Math.min(255,b[j+2]+light*.25)}}}
   // Foreground silhouettes travel faster than midground when panning.
   if(!room)for(let i=0;i<5;i++){const x=((i*91-pan*1.6)%W+W)%W;rect(b,x,592,6,48,shade(ground,-28));rect(b,x-9,587,24,11,shade(ground,-18))}
   const out=output||Buffer.allocUnsafe(b.length)
+  const shake=delta<.12?Math.sin(t*130)*3:0
+  if(view){
+   const {center,zoom,anchor,angle,roll}=view
+   const cy=clamp(anchor,320/zoom,H-320/zoom)
+   const step=1/zoom
+   for(let x=0;x<widthPx;x++)cols[x]=clamp(Math.floor((center+shake)*scale+(x-widthPx/2)*step),0,widthPx-1)
+   let prior=-1
+   for(let y=0;y<heightPx;y++){
+    const dy=y-heightPx/2,sy=cy*scale+dy*step
+    const row=clamp(Math.floor(sy),0,heightPx-1)*widthPx
+    // Integer nearest-neighbour zoom often repeats a whole scanline.
+    if(!angle&&row===prior){
+     const offset=y*widthPx*3
+     out.copy(out,offset,offset-widthPx*3,offset)
+     continue
+    }
+    prior=row
+    const skew=angle*.14*dy/heightPx
+    let dst=y*widthPx*3
+    for(let x=0;x<widthPx;x++){
+     const sx=skew?clamp(Math.floor(cols[x]+(x-widthPx/2)*skew),0,widthPx-1):cols[x]
+     const offset=roll?clamp(Math.floor(sy+roll*(x-widthPx/2)),0,heightPx-1)*widthPx:row
+     const src=(offset+sx)*3
+     out[dst++]=red[b[src]];out[dst++]=green[b[src+1]];out[dst++]=blue[b[src+2]]
+    }
+   }
+   director.foreground(out,view,cast,rect,ellipse,shade)
+   return out
+  }
   const duel=shot.camera==='duel'&&people.length?acting.frameDuel(people):null
   const z=shot.camera==='reverse'?1.55:duel?duel.zoom:shot.camera==='portrait'?1.85:shot.camera==='orbit'?1.32+.12*Math.sin(u*Math.PI):shot.camera==='close'?1.42:shot.camera==='push'?1+.16*u:shot.camera==='pull'?1+.16*(1-u):shot.camera==='track'?1.16:1
-  const focal=shot.camera==='reverse'?clamp(focus?.x??180,120,240):duel?duel.center:shot.camera==='orbit'?180+30*Math.sin(2*Math.PI*u):shot.camera==='track'&&people.length?people.reduce((sum,p)=>sum+p.x,0)/people.length:180,shake=delta<.12?Math.sin(t*130)*3:0
+  const focal=shot.camera==='reverse'?clamp(focus?.x??180,120,240):duel?duel.center:shot.camera==='orbit'?180+30*Math.sin(2*Math.PI*u):shot.camera==='track'&&people.length?people.reduce((sum,p)=>sum+p.x,0)/people.length:180
   if(z===1&&focal===180&&pan===0&&shake===0){b.copy(out);return out}
   for(let x=0;x<widthPx;x++)cols[x]=3*clamp(Math.floor((focal+pan*.35+shake)*scale+(x-180*scale)/z),0,widthPx-1)
   for(let y=0;y<heightPx;y++){const row=clamp(Math.floor(440*scale+(y-440*scale)/z),0,heightPx-1)*widthPx*3;for(let x=0;x<widthPx;x++){const src=row+cols[x],dst=(y*widthPx+x)*3;out[dst]=b[src];out[dst+1]=b[src+1];out[dst+2]=b[src+2]}}

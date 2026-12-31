@@ -10,7 +10,7 @@ async function render(story,dir,report=async()=>{},checkpoint,cache){
  await report(0)
  fs.copyFileSync(require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf'),dir+'/DejaVuSans-Bold.ttf')
  fs.writeFileSync(dir+'/fonts.conf','<fontconfig><dir>'+dir+'</dir><cachedir>'+dir+'</cachedir></fontconfig>')
- const vf="scale="+width+":"+height+":flags=neighbor"+(fs.readFileSync(dir+'/captions.srt','utf8').trim()?",subtitles=captions.srt:fontsdir=.:force_style='FontName=DejaVu Sans,FontSize=11,Bold=1,Outline=1,Shadow=0,MarginV=39,MarginL=18,MarginR=18,Alignment=2'":'')
+ const vf="scale="+width+":"+height+":flags=neighbor"+(fs.readFileSync(dir+'/captions.srt','utf8').trim()?",subtitles=captions.ass:fontsdir=.":'')
  const child=spawn(ff,['-v','error','-f','rawvideo','-pix_fmt','rgb24','-s',w+'x'+h,'-r',String(fps),'-i','-','-f','f32le','-ar','48000','-ac','2','-i','mix.raw','-vf',vf,'-c:v','libx264','-preset',long?'superfast':preset,'-threads',String(process.env.VERCEL?2:Math.min(4,require('node:os').availableParallelism())),'-crf',String(crf),'-maxrate',kbps+'k','-bufsize',2*kbps+'k','-pix_fmt','yuv420p','-c:a','aac','-b:a','160k','-movflags','+faststart','reel.mp4'],{cwd:dir,env:{PATH:process.env.PATH,FONTCONFIG_FILE:dir+'/fonts.conf'},stdio:['pipe','ignore','inherit'],windowsHide:true})
  const finished=new Promise(resolve=>child.once('close',resolve))
  let pipeError
@@ -23,7 +23,7 @@ async function render(story,dir,report=async()=>{},checkpoint,cache){
   let previous,level=0,frames=0,last=Date.now()
   // Recycle only after the pipe has released its previous frame.
   const rgb=Buffer.allocUnsafe(w*h*3)
-  for(const shot of story.shots){
+  for(const [index,shot] of story.shots.entries()){
    let entry
    const frame=scene({...shot,fineGrid},dir,level)
    for(let f=0;f<shot.duration*fps;f++){
@@ -45,7 +45,7 @@ async function render(story,dir,report=async()=>{},checkpoint,cache){
      if(x<w)for(let y=0;y<h;y++)pixels.fill(0,(y*w+x)*3,(y+1)*w*3)
     }
     await new Promise((resolve,reject)=>child.stdin.write(pixels,e=>e?reject(e):resolve()))
-    if(f+1===shot.duration*fps)previous=Buffer.from(pixels)
+    if(f+1===shot.duration*fps)previous=story.shots[index+1]?.transition==='dissolve'?Buffer.from(pixels):undefined
     frames++
     if(Date.now()-last>=8000){
      await report(frames)

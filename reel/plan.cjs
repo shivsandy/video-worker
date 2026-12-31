@@ -85,8 +85,8 @@ function plan(story,art={}){
   const custom=typeof location==='string'&&/^art-[a-z0-9-]{1,32}$/.test(location)&&typeof art?.[location]==='string'
   check(places.includes(location)||(!procedural&&custom)||(procedural&&['city','street','room','kitchen',...settings].includes(location)),label+'choose a supported location. Available: '+places.join(', ')+'.')
   previous=location
-  const camera=s.camera??['push','pan','pull'][i%3]
-  check((procedural?['push','pull','pan','track','close','static','portrait','orbit','reverse','duel']:['push','pull','pan']).includes(camera),label+'camera must be push, pan or pull.')
+  const camera=s.camera??(procedural&&(s.dialogue||s.moves||s.speaker)?'directed':['push','pan','pull'][i%3])
+  check((procedural?['push','pull','pan','track','close','static','portrait','orbit','reverse','duel',...require('./director.cjs').modes]:['push','pull','pan']).includes(camera),label+'camera must be push, pan or pull.')
   const action=s.action??(places.slice(0,6).includes(location)||custom?'landscape':infer(subtitle,combat,i,scenes.length))
   check((procedural?proceduralActions:combat?battle:other).includes(action),label+'choose '+(procedural?proceduralActions:combat?battle:other).join(', ')+'.')
   const extra={}

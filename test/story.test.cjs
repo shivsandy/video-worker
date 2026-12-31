@@ -45,3 +45,40 @@ test('constraints apply to lessons, combat objectives and long boards',()=>{
  assert.match(clash.direction.roles[1].knows[0],/trap/)
  assert.match(JSON.stringify(clash.storyboard.scenes),/crystal/)
 })
+test('director preserves named dialogue, typed delivery and exact duration',()=>{
+ const p=draft('Rain on a street at night. 2 scenes.\nAda (hesitant): Keep the ticket.\nRui: Are you sure?\nAda: Both of them.',30).storyboard
+ assert.deepEqual(p.scenes.flatMap(s=>s.dialogue.map(d=>d.text)),['Keep the ticket.','Are you sure?','Both of them.'])
+ assert.equal(p.scenes[0].dialogue[0].delivery,'hesitant')
+ assert.ok(p.scenes.every(s=>s.camera==='directed'&&s.effects.includes('rain')&&s.lighting==='night'))
+ assert.equal(p.scenes.reduce((n,s)=>n+s.duration,0),30)
+ const script=draft('Nia and Theo discuss moving away in the rain. 4 scenes.',30).storyboard
+ assert.match(script.scenes[0].dialogue[0].text,/moving away/)
+ assert.equal(script.scenes.at(-1).transition,'dissolve')
+})
+test('directed camera reacts after actual speech ends and remains deterministic',()=>{
+ const {coverage,modes}=require('../reel/director.cjs')
+ const cast=[{id:'a'},{id:'b'}],people=[{x:112,y:500},{x:248,y:500}]
+ const shot={location:'city',lighting:'night',start:5,camera:'directed',action:'talk',duration:5,cast,dialogue:[{speaker:'a',at:0,duration:5}],spans:[{speaker:'a',at:.1,duration:1,delivery:'sad'}]}
+ assert.equal(coverage(shot,.7,people,cast).mode,'detail')
+ assert.equal(coverage(shot,1.4,people,cast).subject,1)
+ const {scene}=require('../reel/procedural.cjs')
+ for(const camera of modes){
+  const render=scene({...shot,camera})
+  const frame=Buffer.from(render(18))
+  render(42)
+  assert.ok(render(18).equals(frame))
+ }
+})
+test('speaker styling is stable, wraps long tokens and blocks control sequences',()=>{
+ const {track}=require('../reel/captions.cjs'),a=track()
+ a.add(0,1,'nia','W'.repeat(45))
+ a.add(1,2,'theo','{bad}')
+ a.add(2,3,'nia','Again')
+ const lines=a.serialize().split('\n').filter(l=>l.startsWith('Dialogue:'))
+ assert.equal(lines.length,3)
+ const colors=lines.map(l=>l.match(/&H(\w+)&/)[1])
+ assert.notEqual(colors[0],colors[1])
+ assert.equal(colors[2],colors[0])
+ assert.ok(!lines[0].includes('W'.repeat(21)))
+ assert.ok(!lines[1].includes('{bad}'))
+})

@@ -60,3 +60,15 @@ For local use, set KOKORO_DIR as above and REEL_NODE_TTS=1 for the same JS CPU b
 A timed walk, run, dash or sprint may include toX (46–314 in logical stage coordinates). Routes cannot cross other actors and must maintain 52 units of separation. Absent explicit marks, timed travel chooses a bounded step. Consecutive shots with the same location and actor IDs inherit end positions and seated state by ID. A new location or a change to the cast resets staging. Contact calculation uses those marks. An uninterrupted grab followed immediately by a throw with the same participants keeps a grip through the boundary. A blocked or dodged grab does not link. An active contact constrains the striking limb before custom pose blending. The other limbs continue to use keyframes.
 
 For spriteMode "layered", use the same 256 × 128 PNG strip. In the first 64 × 128 pose, draw the crown in x 12–51, y 0–15 and the costume panel in x 19–44, y 40–71. Pixels with alpha below 128 are transparent. The renderer caches same-color spans and attaches each layer independently, keeping facial features and limbs animated. Explicit colors change the underlying body. Exact portrait reconstruction and full skeletal extraction from arbitrary photos are unsupported. Old strip and palette modes still work. Test with node --test test/acting.test.cjs.
+
+## Directing a reel
+
+For a procedural scene, set camera to directed to follow the active voice, cut to the listener after the fitted audio and widen during combat. The first scene can open wide. Timed dialogue, named speakers and moves use this mode when camera is omitted. Explicit camera choices win. Wide, shoulder, detail, reaction, high and low are also selectable. Angle and roll use pixel-grid perspective approximations. Preview uses the dialogue windows until audio has been generated. Legacy fixed cameras retain their framing.
+
+Use a setting line followed by separate speaker lines for exact dialogue. Parenthesized delivery is optional. For example
+
+    Rainy street at night. 15 seconds. 2 scenes.
+    Mara (hesitant): You never opened my letter.
+    Jules: I was waiting for you to come home.
+
+Unlabelled script text supplies setting and timing. Use scene JSON for precise blocking. Unstructured prompts are interpreted with English rules and may require editing. Speaker tags are styled separately in the video and kept plain in SRT. Scene captions set to false suppress both. The v8 cache distinguishes establishing shots and time-dependent orbital diagrams. Old cache versions remain eligible for expiry. Queued and rendering jobs are protected during expiry sweeps, and completed media is protected until the job expiry time.

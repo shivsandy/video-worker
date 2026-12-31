@@ -7,6 +7,7 @@ async function mix(plan,dir,checkpoint){
  const stereo=require('./stereo.cjs')
  const output=new Float32Array(audio.length*2)
  const pans=new Float32Array(Math.ceil(audio.length/480))
+ const styled=require('./captions.cjs').track()
  const captions=[],cues=[],report=new Set()
  function caption(subtitle,start,length,starts,speaker){
   const words=subtitle.trim().split(/\s+/)
@@ -14,7 +15,9 @@ async function mix(plan,dir,checkpoint){
   for(let j=0;j<words.length;){
    const remaining=words.length-j
    const size=Math.ceil(remaining/Math.ceil(remaining/5))
-   const end=j+size
+   let end=j+size
+   while(end>j+1&&words.slice(j,end).join(" ").length>35)end--
+   styled.add(at(j),at(end),speaker,words.slice(j,end).join(" "))
    cues.push([at(j),at(end)])
    captions.push([captions.length+1,stamp(at(j))+' --> '+stamp(at(end)),(speaker?speaker.toUpperCase()+': ':'')+words.slice(j,end).join(' ')].join('\n'))
    j=end
@@ -35,6 +38,7 @@ async function mix(plan,dir,checkpoint){
   require('./performance.cjs').perform(speech,line)
   stereo.checkLine(speech,line,report)
   const len=speech.length/4,start=line.start+.09
+  if(shot.camera==='directed')(shot.spans??=[]).push({speaker:line.speaker,delivery:line.delivery,at:line.at+.09,duration:len/rate})
   const starts=require('./dialogue.cjs').wordStarts(line.subtitle,parts[i].words,speech,tempo)
   pans.fill(line.pan,Math.floor(start*100),Math.ceil((start+len/rate)*100))
   for(let j=0;j<len;j++)audio[Math.round(start*rate)+j]=speech.readFloatLE(j*4)
@@ -48,6 +52,7 @@ async function mix(plan,dir,checkpoint){
   if(shot.captions!==false)caption(line.subtitle,start,len/rate,starts,line.speaker)
  }
  if(local.size)report.add('Basic test voice in scenes '+[...local].join(', '))
+ fs.writeFileSync(dir+'/captions.ass',styled.serialize())
  fs.writeFileSync(dir+'/captions.srt',captions.join('\n\n')+'\n')
  const sound=require('./sound.cjs'),gain=sound.duck(audio)
  let voiceEnergy=0,scoreEnergy=0

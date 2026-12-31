@@ -11,9 +11,24 @@ async function sweep(store,before,blob=require('@vercel/blob')){
   }
   cursor=page.hasMore?page.cursor:undefined
  }while(cursor)
+ // Resolve each candidate job once, before deleting anything in its group.
+ // An upload can predate completion. A new owner can also have reused the ID.
+ const now=before+lifetime,protectedIds=new Set()
+ const owner=row=>/^(?:jobs|reels|speech)\/([a-f0-9-]{36})/.exec(row.pathname)?.[1]
+ const ids=[...new Set(rows.map(owner).filter(Boolean))]
+ for(let i=0;i<ids.length;i+=4){
+  await Promise.all(ids.slice(i,i+4).map(async id=>{
+   const record=await blob.get('jobs/'+id+'.json',{...store,useCache:false})
+   if(!record)return
+   const job=await new Response(record.stream).json()
+   if(job.job_id!==id||['queued','rendering'].includes(job.status)||
+    job.status==='done'&&(!Number.isFinite(job.expires_at)||job.expires_at>now))protectedIds.add(id)
+  }))
+ }
  let removed=0
  for(let i=0;i<rows.length;i+=6){
   await Promise.all(rows.slice(i,i+6).map(async row=>{
+   if(protectedIds.has(owner(row)))return
    try{await blob.del(row.pathname,{...store,ifMatch:row.etag});removed++}
    catch(e){if(!['BlobPreconditionFailedError','BlobNotFoundError'].includes(e.name))throw e}
   }))
