@@ -33,7 +33,7 @@ function segment(b,a,d,width,c){
 function environment(shot){
  const bg=Buffer.alloc(widthPx*heightPx*3),loc=shot.location||'city',seed=hash(loc)
  const rnd=i=>((Math.imul(seed+i,1664525)+1013904223)>>>0)%1000/1000
- const room=['room','kitchen','library','workshop','classroom','bakery','office'].includes(loc),city=['city','street','village','castle','tower','storm','commission','foundation','marble','dome','inlay','taj'].includes(loc)
+ const room=['room','kitchen','library','workshop','classroom','bakery','office'].includes(loc),city=['rooftop','city','street','village','castle','tower','storm','commission','foundation','marble','dome','inlay','taj'].includes(loc)
  const colors={forest:[0x567b8b,0x293e36],meadow:[0x92b2c3,0x507044],snow:[0xa7c9d4,0xc2d6df],desert:[0xe1a16c,0xa26a49],beach:[0x76b4cb,0xc0a37c],cave:[0x24243a,0x48404a]}
  const [sky,ground]=colors[loc]||[room?0x766478:0x344c74,room?0x66554d:0x424756]
  const tint={day:20,dusk:0,night:-24,fire:-8}[shot.lighting||'dusk']
@@ -258,8 +258,9 @@ function scene(shot){
   // Foreground silhouettes travel faster than midground when panning.
   if(!room)for(let i=0;i<5;i++){const x=((i*91-pan*1.6)%W+W)%W;rect(b,x,592,6,48,shade(ground,-28));rect(b,x-9,587,24,11,shade(ground,-18))}
   const out=output||Buffer.allocUnsafe(b.length)
-  const z=shot.camera==='reverse'?1.55:shot.camera==='duel'?(people.length===2?1.48:1.15)+.12*(people.find(p=>p.strike)?.strike||0):shot.camera==='portrait'?1.85:shot.camera==='orbit'?1.32+.12*Math.sin(u*Math.PI):shot.camera==='close'?1.42:shot.camera==='push'?1+.16*u:shot.camera==='pull'?1+.16*(1-u):shot.camera==='track'?1.16:1
-  const focal=shot.camera==='reverse'?clamp(focus?.x??180,120,240):shot.camera==='duel'&&people.length?people.reduce((n,p)=>n+p.x,0)/people.length:shot.camera==='orbit'?180+30*Math.sin(2*Math.PI*u):shot.camera==='track'&&people.length?people.reduce((sum,p)=>sum+p.x,0)/people.length:180,shake=delta<.12?Math.sin(t*130)*3:0
+  const duel=shot.camera==='duel'&&people.length?acting.frameDuel(people):null
+  const z=shot.camera==='reverse'?1.55:duel?duel.zoom:shot.camera==='portrait'?1.85:shot.camera==='orbit'?1.32+.12*Math.sin(u*Math.PI):shot.camera==='close'?1.42:shot.camera==='push'?1+.16*u:shot.camera==='pull'?1+.16*(1-u):shot.camera==='track'?1.16:1
+  const focal=shot.camera==='reverse'?clamp(focus?.x??180,120,240):duel?duel.center:shot.camera==='orbit'?180+30*Math.sin(2*Math.PI*u):shot.camera==='track'&&people.length?people.reduce((sum,p)=>sum+p.x,0)/people.length:180,shake=delta<.12?Math.sin(t*130)*3:0
   if(z===1&&focal===180&&pan===0&&shake===0){b.copy(out);return out}
   for(let x=0;x<widthPx;x++)cols[x]=3*clamp(Math.floor((focal+pan*.35+shake)*scale+(x-180*scale)/z),0,widthPx-1)
   for(let y=0;y<heightPx;y++){const row=clamp(Math.floor(440*scale+(y-440*scale)/z),0,heightPx-1)*widthPx*3;for(let x=0;x<widthPx;x++){const src=row+cols[x],dst=(y*widthPx+x)*3;out[dst]=b[src];out[dst+1]=b[src+1];out[dst+2]=b[src+2]}}

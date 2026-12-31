@@ -72,3 +72,12 @@ test('listeners rest and a seated actor stays seated until standing',()=>{
  assert.equal(sample(5),.5)
  assert.equal(sample(7),0)
 })
+test('duel framing includes tilted heads throughout a throw',()=>{
+ const {frameDuel}=require('../reel/acting.cjs')
+ const [shot]=build({moves:[{...move,action:'throw'}]})
+ for(let f=0;f<60;f++){
+  const people=staging(shot,f/30,2)
+  const {zoom,center}=frameDuel(people)
+  for(const p of people)assert.ok(Math.abs(p.x+(p.tilt||0)-center)+21<=180/zoom)
+ }
+})

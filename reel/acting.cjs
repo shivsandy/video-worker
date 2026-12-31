@@ -26,4 +26,15 @@ function fabric(b,ch,shoulder,head,side,wind,cloth,hair,shade,poly,line){
   line(b,[x+d*13,y-6],[x+d*18-wind*.55,y+32],9,hair)
  }
 }
-module.exports={body,fabric}
+// Reserve space for the leading shoulder and hands during throw arcs.
+function frameDuel(people){
+ let left=360,right=0,strike=0
+ for(const p of people){
+  left=Math.min(left,p.x+Math.min(0,p.tilt||0)-46)
+  right=Math.max(right,p.x+Math.max(0,p.tilt||0)+46)
+  strike=Math.max(strike,p.strike||0)
+ }
+ const zoom=clamp(360/(right-left),1,1.48+.12*strike)
+ return {zoom,center:clamp((left+right)/2,180/zoom,360-180/zoom)}
+}
+module.exports={body,fabric,frameDuel}
