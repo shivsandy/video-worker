@@ -1,4 +1,5 @@
 // Deterministic layered pixel scene at the native artwork resolution.
+const world=require('./environment.cjs')
 const physics=require('./physics.cjs')
 const cutout=require('./cutout.cjs')
 const reference=require('./reference.cjs')
@@ -35,10 +36,10 @@ function segment(b,a,d,width,c){
  ellipse(b,d[0],d[1],width/2,width/2,c)
 }
 function environment(shot){
- const bg=Buffer.alloc(widthPx*heightPx*3),loc=shot.location||'city',seed=hash(loc)
+ const bg=Buffer.alloc(widthPx*heightPx*3),loc=shot.location||'city',seed=hash(loc)+(shot.environment?.seed||0)
  const rnd=i=>((Math.imul(seed+i,1664525)+1013904223)>>>0)%1000/1000
- const room=['room','kitchen','library','workshop','classroom','bakery','office'].includes(loc),city=['rooftop','city','street','village','castle','tower','storm','commission','foundation','marble','dome','inlay','taj'].includes(loc)
- const colors={forest:[0x567b8b,0x293e36],meadow:[0x92b2c3,0x507044],snow:[0xa7c9d4,0xc2d6df],desert:[0xe1a16c,0xa26a49],beach:[0x76b4cb,0xc0a37c],cave:[0x24243a,0x48404a]}
+ const room=['room','kitchen','library','workshop','classroom','bakery','office'].includes(loc),city=['rooftop','city','street','storm','commission','foundation','marble','dome','inlay','taj'].includes(loc)
+ const colors={river:[0x7fadc3,0x365a4c],waterfall:[0x7796a9,0x395e52],canyon:[0xe39864,0x9e5236],garden:[0x89aebb,0x407351],forest:[0x567b8b,0x293e36],meadow:[0x92b2c3,0x507044],snow:[0xa7c9d4,0xc2d6df],desert:[0xe1a16c,0xa26a49],beach:[0x76b4cb,0xc0a37c],cave:[0x24243a,0x48404a]}
  const [sky,ground]=colors[loc]||[room?0x766478:0x344c74,room?0x66554d:0x424756]
  const tint={day:20,dusk:0,night:-24,fire:-8}[shot.lighting||'dusk']
  for(let y=0;y<H;y++)rect(bg,0,y,W,1,shade(y<460?sky:ground,tint+(y<460?Math.floor(y/22):0)))
@@ -55,14 +56,14 @@ function environment(shot){
   for(let i=0;i<11;i++){const x=i*43-40,h=80+rnd(i)*235;rect(bg,x,460-h,40,h,shade(sky,-22));mid.push({x,h,w:33+rnd(i+20)*14})}
  }else if(loc==='cave'){
   for(let i=0;i<13;i++){const x=i*32,h=60+rnd(i)*210;poly(bg,[[x-23,0],[x+32,0],[x+8,h]],shade(sky,-17));poly(bg,[[x-12,460],[x+30,460],[x,370-rnd(i+6)*70]],shade(ground,-27))}
- }else if(['beach','harbor'].includes(loc)){rect(bg,0,330,W,130,0x3d819c);for(let i=0;i<30;i++)rect(bg,rnd(i)*W,340+rnd(i+4)*112,12+rnd(i+9)*45,2,0x91c7ce)}
- else {
+ }else if(!world.water.includes(loc)){
   for(let i=0;i<9;i++){const x=i*55-60,h=80+rnd(i)*185;poly(bg,[[x,460],[x+45,460-h],[x+110,460]],shade(ground,-12))}
   if(loc==='forest'||loc==='snow')for(let i=0;i<7;i++)mid.push({x:i*65-25,h:120+rnd(i)*120,w:50})
-  if(loc==='desert')for(let i=0;i<4;i++)mid.push({x:i*99,h:35+rnd(i)*55,w:36})
+  
  }
  for(let i=0;i<180;i++){const y=465+rnd(i+90)*175,x=rnd(i+14)*W;rect(bg,x,y,2+(y-460)/25,1,shade(ground,(i%2?1:-1)*18))}
  decorate(bg,shot,rect,ellipse,segment)
+ world.backdrop(bg,shot,rect,ellipse,segment,poly)
  return {bg,mid,room,city,ground}
 }
 function person(b,p,ch,t,shot,index){
@@ -90,11 +91,13 @@ function person(b,p,ch,t,shot,index){
  const extension=fighting?0:(1-Math.max(pose.seat,pose.fall))*Math.min(3.6,Math.sqrt(58**2-reach**2)-54)
  const hip=[x,y-54-extension+(p.gait?.bob??Math.abs(step)*3)+pose.drop],shoulder=[x+pose.lean+(p.tilt||0)+p.side*(p.strike*13-(p.load||0)*7+(p.action==='dodge'?-12*p.blend:0)),hip[1]-48+breath+pose.slump*6+pose.fall*16]
  const head=[shoulder[0]+(fighting?p.side*4:0)+(emotion==='confused'?4:0)+p.side*(pose.turn-1)*4+(listening?p.gaze*1.5:0),shoulder[1]-24+nod]
- const shadow=shot.lighting==='fire'?Math.sin(t*6)*9:shot.lighting==='day'?-15:8
- ellipse(b,p.x+shadow,503,31+jump*.12,6,0x242633)
+ const lamp=shot.fixtures?.find(f=>f.kind==='lamp')
+ const light=lamp?world.state(lamp,t):0
+ const shadow=light?clamp((p.x-lamp.x)*.45,-30,30)*light:shot.lighting==='fire'?Math.sin(t*6)*9:shot.lighting==='day'?-15:8
+ ellipse(b,p.x+shadow,503,31+light*9+jump*.12,6,0x242633)
  const artwork=ch.spriteMode==='cutout'?cutout.extract(ch):ch.sprite&&ch.spriteMode==='layered'?reference.layers(ch):null
  if(ch.sprite&&!artwork)return visual.sprite(b,ch,{...p,y},t,rect)
- acting.fabric(b,ch,shoulder,head,p.side,pose.wind,cloth,hair,shade,poly,segment)
+ acting.fabric(b,ch,shoulder,head,p.side,pose.wind+(shot.environment?.wind||0)*13,cloth,hair,shade,poly,segment)
  const tracks=reference.joints(shot,ch.id)
  const chain=(root,target,l1,l2,bend,c,w,idx)=>{
   const pin=p.pin&&bend===p.side&&p.pin.leg===(idx>=4)?p.pin:null
@@ -181,6 +184,12 @@ function person(b,p,ch,t,shot,index){
   if(task&&i===dir){
    const [gx,gy]=grip(task.kind,t,shot.duration)
    target[0]=x+dir*gx;target[1]=root[1]+gy
+  }
+  const press=world.reach(shot,ch.id,t,x,i)
+  if(press){
+   const fixture=shot.fixtures.find(f=>f.actor===ch.id)
+   target[0]+=(fixture.x-target[0])*press
+   target[1]+=(409-target[1])*press
   }
   const end=chain(root,target,24,24,i,skin,10,i===-1?0:2)
   if(!artwork?.limbs)segment(b,root,[root[0]+(end[0]-root[0])*.27,root[1]+(end[1]-root[1])*.27],14,shade(cloth,-8))
@@ -271,7 +280,8 @@ function scene(shot){
    if(city){rect(b,x,460-m.h,m.w,m.h,0x34435b);rect(b,x,460-m.h,m.w,4,0x8092a0);for(let y=470-m.h;y<438;y+=27)for(let dx=5;dx<m.w-5;dx+=13)rect(b,x+dx,y,7,12,(Math.floor(y/27)+dx)%3?0x8e806e:0xdec08b)}
    else {rect(b,x+20,460-m.h/2,11,m.h/2,0x594941);for(let j=0;j<3;j++)poly(b,[[x+25,460-m.h-j*12],[x-5+j*4,425-j*30],[x+55-j*4,425-j*30]],shot.location==='snow'?0x8ba7aa:0x2f5147)}
   }
-  if(directed)lighting.practical(b,shot,pan,t,rect,ellipse,segment)
+  world.motion(b,shot,t,pan,rect,ellipse,segment)
+  if(directed||shot.lighting==='night')lighting.practical(b,shot,pan,t+(shot.start||0),rect,ellipse,segment)
   const speaker=shot.dialogue?.find(d=>t>=d.at&&t<d.at+d.duration)?.speaker
   const focus=people[cast.findIndex(c=>c.id===speaker)]
   people.forEach((p,i)=>{p.gaze=Math.sign(((focus&&p!==focus?focus:people[i?0:1])?.x??p.x)-p.x)*2})
@@ -284,7 +294,8 @@ function scene(shot){
   }
   if(shot.action!=='landscape')people.forEach((p,i)=>person(b,p,cast[i],t,shot,i))
   if(shot.props?.length||shot.interaction)require("./assets.cjs").drawProps(b,{...shot,props:(shot.props||[]).filter(prop=>prop.brokenAt==null||t<prop.brokenAt)},t,rect)
-  if(shot.effects?.includes('rain'))visual.wet(b,t,scale,widthPx)
+  const clock=t+(shot.start||0),wind=shot.environment?.wind||0,intensity=shot.environment?.intensity??1
+  if(intensity&&shot.effects?.includes('rain'))visual.wet(b,clock,scale,widthPx)
   physics.effects(b,shot,t,rect,segment)
   visual.ruin(b,shot,t,rect,segment)
   const contact=shot.contacts?.find(e=>t>=e.at&&t-e.at<.2)
@@ -292,20 +303,31 @@ function scene(shot){
   if(delta<.2&&(!directed||!contact?.blocked)){
    const r=directed?6+delta*85:12+delta*190;const attacker=people.find(p=>p.strike>.1),victim=people.find(p=>p.hit>.1)||people.find(p=>p!==attacker);const cx=contact?contact.point[0]:attacker&&victim?(attacker.x+victim.x)/2:180,cy=contact?contact.point[1]:attacker?.action==='kick'?438:405;for(let i=0;i<(directed?6:14);i++){const a=i*Math.PI/(directed?3:7);segment(b,[cx+Math.cos(a)*r*.4,cy+Math.sin(a)*r*.4],[cx+Math.cos(a)*r,cy+Math.sin(a)*r],3,i%2?0xffc86e:0xfff3d0)}
   }
-  for(const effect of shot.effects||[])for(let i=0;i<56;i++){
-   const x=((i*73+Math.floor(t*(effect==='rain'?62:12)))%W+W)%W,y=((i*113+Math.floor(t*(effect==='rain'?260:-45)))%H+H)%H
+  for(const effect of shot.effects||[])for(let i=0;i<Math.round(56*intensity);i++){
+   const x=((i*73+Math.floor(clock*((effect==='rain'?62:12)+wind*95)))%W+W)%W,y=((i*113+Math.floor(clock*(effect==='rain'?260:-45)))%H+H)%H
    if(effect==='fog'&&y>220)rect(b,x,y,38,2,0x95a2b6)
-   if(effect==='snow'||effect==='leaves')rect(b,x+Math.sin(i+t)*6,(H-y)%H,4,3,effect==='snow'?0xf7faff:0xd6a154)
+   if(effect==='snow'||effect==='leaves')rect(b,x+Math.sin(i+clock)*6,(H-y)%H,4,3,effect==='snow'?0xf7faff:0xd6a154)
    if(effect==='sparks'&&y>290)rect(b,x,y,2,6,0xffc768)
-   if(effect==='rain')segment(b,[x,y],[x-4,y+12],1,0x91afc7)
+   if(effect==='rain')segment(b,[x,y],[x-4-wind*5,y+12],1,0x91afc7)
    if(effect==='fire'&&y>385)rect(b,x,y,3,5,i%2?0xffae56:0xc64d34)
    if(effect==='smoke'&&y>200)ellipse(b,x,y,5,3,0x656474)
   }
   const blast=directed&&contact&&!contact.blocked&&contact.ability&&delta<.1
-  const glow=shot.lighting==='fire'||shot.effects?.includes('fire'),flash=blast||shot.effects?.includes('lightning')&&Math.floor(f)%97<3
+  const glow=shot.lighting==='fire'||intensity>0&&shot.effects?.includes('fire'),flash=blast||intensity>0&&shot.effects?.includes('lightning')&&Math.floor(clock*24)%97<3
   if(glow||flash){for(let y=0;y<H;y+=4){const light=flash?42:Math.max(0,28-Math.abs(y-430)/8)*(0.8+.2*Math.sin(t*8));for(let j=y*scale*widthPx*3;j<Math.min(b.length,(y+4)*scale*widthPx*3);j+=3){b[j]=Math.min(255,b[j]+light);b[j+1]=Math.min(255,b[j+1]+light*.55);b[j+2]=Math.min(255,b[j+2]+light*.25)}}}
+  world.illuminate(b,shot,t,scale)
   // Foreground silhouettes travel faster than midground when panning.
-  if(!room)for(let i=0;i<5;i++){const x=((i*91-pan*1.6)%W+W)%W;rect(b,x,592,6,48,shade(ground,-28));rect(b,x-9,587,24,11,shade(ground,-18))}
+  if(['river','waterfall','beach','garden','meadow','forest','snow','desert','canyon'].includes(shot.location)){
+   const sand=['desert','canyon','beach'].includes(shot.location)
+   for(let i=0;i<34;i++){
+    const x=((i*131-pan*1.6)%410+410)%410-25,y=565+(i*17)%74
+    const lean=wind*10+Math.sin(clock*2+i)*3
+    ellipse(b,x,y+15,16,8,shade(ground,-24))
+    ellipse(b,x+1,y+11,13,5,shade(ground,-8))
+    if(!sand)for(const d of [-1,0,1])
+     segment(b,[x,y+15],[x+d*7+lean,y-7-i%15],3,d===0?0x567955:0x1d443e)
+   }
+  }else if(!room&&shot.location!=='space')for(let i=0;i<5;i++){const x=((i*91-pan*1.6)%W+W)%W;rect(b,x,592,6,48,shade(ground,-28));rect(b,x-9,587,24,11,shade(ground,-18))}
   const out=output||Buffer.allocUnsafe(b.length)
   const shake=delta<.12?Math.sin(t*130)*3:0
   if(view){

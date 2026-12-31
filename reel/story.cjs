@@ -54,6 +54,15 @@ function draft(input,warnings){
   const action=taj?'landscape':speaker?'talk':actions.find(a=>new RegExp('\\b'+a+'(?:s|ing)?\\b','i').test(line))||'talk'
   const shot={location,action,subtitle,duration:times[i],camera:['push','pan','pull'][i%3]}
   if(!taj){
+   if(!speaker&&!tutorial){
+    Object.assign(shot,require('./environment.cjs').direction(line))
+    const effects=['rain','snow','fog','lightning','leaves','smoke'].filter(e=>
+     new RegExp('\\b'+e+'[a-z]*','i').test(line)&&!line.toLowerCase().includes('no '+e))
+    if(/\b(?:downpour|drizzle)\b/i.test(line)&&!effects.includes('rain'))effects.push('rain')
+    if(effects.length)shot.effects=effects.slice(0,4)
+    if(/\b(?:night|midnight)\b/i.test(line))shot.lighting='night'
+    else if(/\b(?:dusk|sunset)\b/i.test(line))shot.lighting='dusk'
+   }
    if(speaker)shot.speaker=speaker
    shot.props=props.filter(p=>line.toLowerCase().includes(p)).slice(0,4).map(id=>({id}))
    if(tutorial&&cast[0]){

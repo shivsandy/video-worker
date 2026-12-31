@@ -2,7 +2,7 @@ const {smooth}=require('./motion.cjs')
 const interactions=['hold','lift','pour','stir','crack','hammer','open']
 const views=['front','left','right','back']
 const accessories=['cape','cap','apron','scarf','vest','none']
-const settings=['workshop','classroom','library','bakery','station','office','market','garden','space','rooftop','temple','harbor']
+const settings=['workshop','classroom','library','bakery','station','office','market','garden','space','rooftop','temple','harbor','river','waterfall','canyon']
 function grip(kind,t,d){
  const u=t/d,a=smooth(u*4),b=smooth((u-.68)*4),wave=Math.sin(t*7)
  switch(kind){

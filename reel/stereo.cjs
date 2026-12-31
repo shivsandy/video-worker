@@ -17,6 +17,7 @@ function checkLine(speech,line,report){
 }
 function events(shot){
  const cues=[]
+ for(const f of shot.fixtures||[])if(f.at!=null)cues.push([f.at,f.kind])
  for(const m of shot.moves||[shot]){
   if(['land','fall','jump','fly'].includes(m.action))cues.push([(m.at||0)+m.duration*(m.action==='land'?.45:m.action==='jump'?.84:.96),'land'])
   if(!shot.moves)continue
@@ -40,6 +41,8 @@ function foley(shot){
   let sample=0
   for(const [start,kind] of active){
    const t=time-start
+   if(kind==='lamp')sample+=(.12*noise+.15*Math.sin(2100*t))*Math.exp(-82*t)
+   if(kind==='gate')sample+=(.14*low+.06*Math.sin(510*t))*Math.exp(-6*t)
    if(kind==='land')sample+=(.2*Math.sin(370*t)+low*.3)*Math.exp(-19*t)
    if(kind==='debris')sample+=noise*.12*Math.exp(-10*t)*Math.sin(t*51)**4
    if(kind==='cloth'&&t<.2)sample+=(low*.17+noise*.013)*Math.sin(t*5*Math.PI)

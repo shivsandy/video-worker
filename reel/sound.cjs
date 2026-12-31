@@ -19,17 +19,22 @@ function steps(shot){
 }
 function ambience(shot){
  const effects=new Set(shot.effects),foot=steps(shot)
+ const strength=shot.environment?.intensity??1
+ const surf=['beach','river','waterfall','harbor'].includes(shot.location)
+ const breeze=Math.abs(shot.environment?.wind||0)
  const power=shot.action==='transform'||effects.has('sparks')
  let i=0,step=-1
  return (u,noise,low)=>{
   if(u>=foot[i])step=foot[i++]
   const d=u-step
   let fx=d<.16?(.12*noise+.18*Math.sin(600*d))*Math.exp(-30*d):0
-  if(effects.has('rain'))fx+=.027*noise+.09*low
-  if(effects.has('snow')||effects.has('fog'))fx+=.09*low*(1+.6*Math.sin(u*2))
-  if(effects.has('fire'))fx+=.15*low+(noise>.998?.14:0)
-  const t=u%(97/24)
-  if(effects.has('lightning'))fx+=(low+.13*Math.sin(290*t))*Math.exp(-3*t)
+  if(surf)fx+=(.08*low+.012*noise)*(.7+.25*Math.sin((u+(shot.start||0))*1.7))
+  if(breeze)fx+=breeze*low*.075
+  if(effects.has('rain'))fx+=strength*(.027*noise+.09*low)
+  if(effects.has('snow')||effects.has('fog'))fx+=strength*.09*low*(1+.6*Math.sin(u*2))
+  if(strength&&effects.has('fire'))fx+=.15*low+(noise>.998?.14:0)
+  const t=(u+(shot.start||0))%(97/24)
+  if(strength&&effects.has('lightning'))fx+=(low+.13*Math.sin(290*t))*Math.exp(-3*t)
   if(power)fx+=.09*Math.sin(700*u+390*u*u)*Math.sin(Math.PI*Math.min(u/1.6,1))
   return fx
  }

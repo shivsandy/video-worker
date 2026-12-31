@@ -97,6 +97,10 @@ function plan(story,art={}){
   const action=s.action??(places.slice(0,6).includes(location)||custom?'landscape':infer(subtitle,combat,i,scenes.length))
   check((procedural?proceduralActions:combat?battle:other).includes(action),label+'choose '+(procedural?proceduralActions:combat?battle:other).join(', ')+'.')
   const extra={}
+  if(s.environment!==undefined){
+   check(procedural&&s.environment&&typeof s.environment==='object'&&!Array.isArray(s.environment),label+'environment requires procedural mode and an object.')
+   extra.environment=structuredClone(s.environment)
+  }
   if(s.props!=null){
    check(procedural&&Array.isArray(s.props)&&s.props.length<=4&&s.props.every(p=>p&&require("./assets.cjs").props.includes(p.id)&&[["x",16,344],["y",32,640]].every(([k,min,max])=>p[k]===undefined||Number.isInteger(p[k])&&p[k]>=min&&p[k]<=max)),label+"invalid procedural props.")
    extra.props=s.props.map(({id,x,y})=>({id,x,y}))
@@ -184,7 +188,10 @@ function plan(story,art={}){
  })
  check(cursor===duration,'Scenes total '+cursor+' seconds. Match '+duration+' seconds or omit all scene timings.')
  check(shots.reduce((n,s)=>n+(s.dialogue?.length|| (s.subtitle?1:0)),0)<=48,'Use at most 48 spoken lines per video.')
- if(procedural)require('./contact.cjs').prepare(shots)
+ if(procedural){
+  require('./contact.cjs').prepare(shots)
+  require('./environment.cjs').compile(shots,InputError)
+ }
  return {duration,...(engine==='auto'?{}:{speech_engine:engine}),mode:procedural?'procedural':combat?'battle':'reel',shots}
 }
 module.exports={plan,places,InputError}

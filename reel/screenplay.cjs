@@ -50,7 +50,8 @@ function compile(input,locations,warnings){
  if(combat)cast.forEach((c,i)=>{if(c&&!c.style)c.style=i?'swift':'power'})
  const [a,b]=cast.map(c=>c.id)
  const location=solar?'space':locations.find(l=>new RegExp('\\b'+l+'\\b','i').test(p))||(combat?'city':'street')
- const rain=has(/\b(?:rain\w*|storm\w*)\b/i)&&!has(/no rain/i),night=has(/night|midnight/i)
+ const rain=has(/\b(?:rain\w*|storm\w*|downpour|drizzle)\b/i)&&!has(/no rain/i),night=has(/night|midnight/i)
+ const setting=require('./environment.cjs').direction(p)
  const weather=[...(rain?['rain']:[]),...(has(/\bsnow\w*/i)?['snow']:[]),...(has(/\bfog\w*/i)?['fog']:[])]
  const conflict=require('./intent.cjs').conflict(p,location,genre,rain)
  const object=conflict.item
@@ -83,10 +84,10 @@ function compile(input,locations,warnings){
   if(start===end){
    const prev=memory.at(-1)?.after||'opening'
    memory.push({before:prev,after:prev,focus:'reaction'})
-   return {duration,location,action:solar?'landscape':combat?'standoff':'walk',camera:i%2?'track':'pan',lighting:night?'night':'day',effects:[...weather],expression:start>5?'happy':'neutral'}
+   return {...setting,duration,location,action:solar?'landscape':combat?'standoff':'walk',camera:i%2?'track':'pan',lighting:night?'night':'day',effects:[...weather],expression:start>5?'happy':'neutral'}
   }
   const middle=(start+end-1)/2,attack=combat&&start<=4&&end>2
-  const shot={duration,location,action:attack?'standoff':drama&&i===0?'walk':'talk',camera:solar?'static':'directed',lighting:night?'night':'day',effects:[...weather],expression:attack?'angry':middle>=6?'happy':drama&&middle>1&&middle<5?'sad':'neutral'}
+  const shot={...setting,duration,location,action:attack?'standoff':drama&&i===0?'walk':'talk',camera:solar?'static':'directed',lighting:night?'night':'day',effects:[...weather],expression:attack?'angry':middle>=6?'happy':drama&&middle>1&&middle<5?'sad':'neutral'}
   if(has(/lightning|thunder/i)&&attack)shot.effects.push('lightning')
   if(solar)shot.diagram='orbits'
   if(attack){

@@ -41,7 +41,7 @@ function read(input,locations,warnings){
   })
   memory.push({before:memory.at(-1)?.after||'opening',after:group.at(-1).text,speakers:group.map(d=>d.speaker)})
   const audio=!brief&&dialogue.length===1&&!dialogue[0].delivery?{speaker:dialogue[0].speaker,subtitle:dialogue[0].text}:{dialogue}
-  return {location,duration,...audio,action:'talk',camera:'directed',effects,
+  return {...require('./environment.cjs').direction(brief),location,duration,...audio,action:'talk',camera:'directed',effects,
    lighting:/night|midnight/i.test(brief)?'night':/sunset|dusk/i.test(brief)?'dusk':'day'}
  })
  warnings.push('Preserved '+lines.length+' authored lines. Unlabelled text is scene direction.')

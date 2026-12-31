@@ -84,3 +84,13 @@ Set `spriteMode` to `cutout` and pass one base64 PNG in `sprite`. Use an authori
 The renderer samples the opaque bounds, shoulder width change and gaps beside the torso. It attaches a crown, chest, upper and lower sleeves, gloves, thighs, shins and boots to the procedural rig. Facial features and proportions are procedural. The rig cannot reconstruct hidden limbs, arbitrary photos, side views or busy backgrounds. Inspect a preview before exporting. The decoded rig is cached per actor in memory and rebuilt from the PNG after a retry. Frame cache v10 separates old poses.
 
 Scene keyframes support optional `part` (body, arms, legs, leftArm, rightArm, leftLeg, rightLeg) and outgoing `easing` (smooth, linear, hold). An omitted part selects the whole body. Enter eight radians in left shoulder/elbow, right shoulder/elbow, left hip/knee, right hip/knee order. Keys must increase in time for each affected limb. Disjoint tracks may share a time. Contact constraints take priority. Outside the track, the actor blends back into procedural movement over 150 ms. Strip mode retains its original four baked poses.
+
+## Procedural environments
+
+Use river, canyon or waterfall alongside existing settings. Harbor has moving water, lighthouse reflections and a passing boat. Station has passing trains. The forest, garden, market and shore include additional scenery. Effects use film time for weather continuity. Negative wind blows toward the left. The scene-level environment object is optional.
+
+```json
+{"duration":5,"location":"harbor","action":"idle","camera":"wide","lighting":"dusk","effects":["rain"],"environment":{"seed":22,"wind":0.4,"intensity":1.3,"lightingEnd":"night","switch":{"kind":"lamp","actor":"keeper","at":2}}}
+```
+
+Use the same location and seed (integer 0–65535, default 0) to share fixtures and inherit the last lighting when the next shot omits it. Use wind −1 to 1 and intensity 0 to 2. Explicit effects select precipitation. Lamp and gate each have one switch per site. The first use places the switch beside the actor. It appears in earlier shots, initially off or closed. Later presses toggle it in place. Allow 0.4 seconds before and 0.5 seconds after each press. One press per shot. Use a standing jointed actor within 24–54 stage units, idle, talking, gesturing or in standoff without moves, other interactions or keyframes. A gate is a background fixture, not a physical barrier. World geometry is stylized 2D. Cache v11 accounts for film time where animation depends on it.
