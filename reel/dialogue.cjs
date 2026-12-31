@@ -1,5 +1,4 @@
-// Approximate visemes from word timings and the fitted speech envelope.
-// This is English grapheme timing, not an acoustic phoneme recognizer.
+// Providers without token durations fall back to word timing plus speech energy.
 function mouthShape(letter){
  if(/^(ph|th|f|v)$/i.test(letter))return 'teeth'
  if(/^(sh|ch|oo|ou)$/i.test(letter))return 'round'
@@ -31,7 +30,8 @@ function wordStarts(text,words,speech,tempo){
  const starts=tokens.map((_,i)=>estimate(i))
  return starts.every((v,i)=>v<len/rate&&(!i||v>starts[i-1]))?starts:tokens.map((_,i)=>len/rate*i/tokens.length)
 }
-function mouthFrames(text,words,speech,tempo,seconds,speaker,starts=wordStarts(text,words,speech,tempo)){
+function mouthFrames(text,words,speech,tempo,seconds,speaker,starts=wordStarts(text,words,speech,tempo),phones){
+ const at=phones?.length?require("./alignment.cjs").align(phones,tempo):null
  const rate=48000,len=speech.length/4,tokens=text.trim().split(/\s+/)
  let jaw=0
  return Array.from({length:Math.ceil(seconds*24)},(_,f)=>{
@@ -41,7 +41,7 @@ function mouthFrames(text,words,speech,tempo,seconds,speaker,starts=wordStarts(t
   const word=tokens[i].replace(/[^a-z]/gi,'')||'a',end=starts[i+1]??len/rate
   const sounds=word.match(/ph|th|sh|ch|oo|ou|ee|./gi)
   const char=sounds[Math.max(0,Math.min(sounds.length-1,Math.floor((t-starts[i])/Math.max(.001,end-starts[i])*sounds.length)))]
-  let shape=mouthShape(char),open=Math.min(1,n?sum/n*12:0)
+  let shape=at?at(t+1/48):mouthShape(char),open=Math.min(1,n?sum/n*12:0)
   if(open<.08||t>=len/rate||shape==='closed'){shape='closed';open=0}
   jaw=open===0?0:jaw*.3+open*.7
   return {speaker,shape,open:jaw}

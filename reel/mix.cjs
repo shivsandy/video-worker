@@ -23,6 +23,7 @@ async function mix(plan,dir,checkpoint){
  const {mouthFrames,lines}=require('./dialogue.cjs')
  const segments=lines(plan).map(l=>require('./direction.cjs').direct(plan.shots[l.index],l))
  const parts=segments.length?await narrate({...plan,shots:segments},checkpoint):[]
+ if(parts.some(p=>p?.fallback))report.add('Kokoro unavailable. Entire cast rendered with Edge and estimated mouth timing.')
  const local=new Set()
  for(const shot of plan.shots)if(shot.procedural)shot.visemes=Array.from({length:shot.duration*24},()=>({shape:'closed',open:0}))
  for(const [i,line] of segments.entries()){
@@ -30,13 +31,15 @@ async function mix(plan,dir,checkpoint){
   if(!parts[i])throw Error('Missing dialogue in scene '+(line.index+1))
   if(parts[i].offline)local.add(line.index+1)
   const {speech,tempo}=fit(parts[i].audio,line.duration,line.index)
+  if(parts[i].phones)parts[i].words=require('./alignment.cjs').words(parts[i].phones,line.subtitle)
+  require('./performance.cjs').perform(speech,line)
   stereo.checkLine(speech,line,report)
   const len=speech.length/4,start=line.start+.09
   const starts=require('./dialogue.cjs').wordStarts(line.subtitle,parts[i].words,speech,tempo)
   pans.fill(line.pan,Math.floor(start*100),Math.ceil((start+len/rate)*100))
   for(let j=0;j<len;j++)audio[Math.round(start*rate)+j]=speech.readFloatLE(j*4)
   if(shot.procedural){
-   const visemes=mouthFrames(line.subtitle,parts[i].words,speech,tempo,line.duration,line.speaker,starts)
+   const visemes=mouthFrames(line.subtitle,parts[i].words,speech,tempo,line.duration,line.speaker,starts,parts[i].phones)
    for(let j=0;j<visemes.length;j++){
     const frame=Math.round((line.at+.09)*24)+j
     if(frame<shot.visemes.length)shot.visemes[frame]={...visemes[j],face:line.face,active:j/24<len/rate}
@@ -95,6 +98,8 @@ async function mix(plan,dir,checkpoint){
  if(voiceEnergy&&scoreEnergy>voiceEnergy*.25)report.add('Music within 6 dB of dialogue')
  sound.normalize(output,.10,.86)
  plan.audioReport=stereo.validate(output,plan.duration,segments,cues,report)
+ plan.audioReport.phoneme_lines=parts.filter(p=>p.phones?.length).length
+ plan.audioReport.phonemes=parts.reduce((n,p)=>n+(p.phones?.length||0),0)
  plan.audioReport.providers=[...new Set(parts.map(p=>p.engine||(p.offline?'basic':'edge')))]
  plan.voiceWarning=[...report].join(' · ')||undefined
  fs.writeFileSync(dir+'/mix.raw',Buffer.from(output.buffer))

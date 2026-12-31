@@ -29,6 +29,8 @@ class InputError extends Error{}
 function check(ok,msg){if(!ok)throw new InputError(msg)}
 function plan(story,art={}){
  check(story&&typeof story==='object','A storyboard is required.')
+ const engine=story.speech_engine??'auto'
+ check(['auto','kokoro','edge'].includes(engine),'Select auto, kokoro or edge speech.')
  const prompt=story.prompt??''
  check(typeof prompt==='string'&&prompt.length<=4000,'Use a story under 4000 characters.')
  const duration=story.duration??60
@@ -165,7 +167,7 @@ function plan(story,art={}){
  check(cursor===duration,'Scenes total '+cursor+' seconds. Match '+duration+' seconds or omit all scene timings.')
  check(shots.reduce((n,s)=>n+(s.dialogue?.length|| (s.subtitle?1:0)),0)<=48,'Use at most 48 spoken lines per video.')
  if(procedural)require('./contact.cjs').prepare(shots)
- return {duration,mode:procedural?'procedural':combat?'battle':'reel',shots}
+ return {duration,...(engine==='auto'?{}:{speech_engine:engine}),mode:procedural?'procedural':combat?'battle':'reel',shots}
 }
 module.exports={plan,places,InputError}
 

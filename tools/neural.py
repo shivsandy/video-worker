@@ -1,5 +1,6 @@
 """Local CPU speech worker. One model load per film. No downloads or network."""
 import json
+import hashlib
 import os
 import sys
 import tempfile
@@ -18,21 +19,30 @@ def kokoro(directory):
     from kokoro_onnx import Kokoro
     opts = ort.SessionOptions()
     opts.intra_op_num_threads = 2
-    session = ort.InferenceSession(str(directory / "model_quantized.onnx"), opts,
+    graph = bytearray((directory / "model_quantized.onnx").read_bytes())
+    # Promote GraphProto value_info to output only on the audited model revision.
+    timed = hashlib.sha256(graph).hexdigest() == "fbae9257e1e05ffc727e951ef9b9c98418e6d79f1c9b6b13bd59f5c9028a1478"
+    if timed:
+        graph[92211357] = 0x62
+    session = ort.InferenceSession(bytes(graph), opts,
                                    providers=["CPUExecutionProvider"])
+    del graph
     with tempfile.TemporaryDirectory() as temp:
         bank = str(Path(temp) / "voices.npz")
         np.savez(bank, **{v: np.fromfile(directory / (v + ".bin"), dtype="<f4").reshape(-1, 1, 256)
                           for v in VOICES.values()})
         model = Kokoro.from_session(session, bank)
         # Materialize before the temporary archive is removed on Windows.
+        if timed:
+            model.has_timings = True
         archive = model.voices
         model.voices = dict(archive)
         archive.close()
 
     def synth(line, out):
-        data, rate = model.create(line["text"], voice=VOICES[line["name"]],
+        data, rate, cues = model.create_timed(line["text"], voice=VOICES[line["name"]],
                                   speed=line.get("speed", 1.0), lang="en-us")
+        out.with_suffix(".json").write_text(json.dumps([dict(phoneme=c.phoneme, start=c.start, end=c.end) for c in cues]))
         with wave.open(str(out), "wb") as wav:
             wav.setparams((1, 2, rate, 0, "NONE", "NONE"))
             wav.writeframes((np.clip(data, -1, 1) * 32767).astype("<i2").tobytes())

@@ -48,6 +48,16 @@ function offline(text,voice){
 }
 async function narrate(plan,checkpoint,Voice=EdgeTTS){
  plan={...plan,shots:plan.shots.map(s=>s.voice==='en-US-DavisNeural'?{...s,voice:'en-US-ChristopherNeural'}:s)}
+ const hosted=process.env.VERCEL==='1'
+ if((hosted&&plan.speech_engine!=='edge'||!hosted&&process.env.KOKORO_DIR&&process.env.REEL_NODE_TTS==='1')&&Voice===EdgeTTS){
+  try{
+   return await require('./kokoro.cjs').batch(plan.shots,hosted?undefined:process.env.KOKORO_DIR)
+  }catch(err){
+   console.warn('Kokoro batch unavailable',err.code||err.name)
+   if(plan.speech_engine==='kokoro')throw Error('Kokoro unavailable. Retry, split long dialogue or choose Edge.')
+   plan.shots.forEach(s=>{s.fallback=true})
+  }
+ }
  if(!process.env.VERCEL&&(process.env.KOKORO_DIR||process.env.PIPER_BIN||process.env.REEL_OFFLINE==='1')){
   const decodeWav=wav=>execFileSync(ff,['-v','error','-i','pipe:0',...pcm,'pipe:1'],{input:wav,maxBuffer:32000000})
   if(process.env.KOKORO_DIR){
@@ -110,7 +120,7 @@ async function narrate(plan,checkpoint,Voice=EdgeTTS){
   }
  }
  // Preserve the single-request path for ordinary narration.
- if(!shots.some(s=>s.voice||s.pace)){
+ if(!shots.some(s=>s.voice||s.pace||s.fallback)){
   const script=shots.map(s=>/[.!?]$/.test(s.subtitle)?s.subtitle:s.subtitle+'.').join(' ')
   try{
    const {words,audio}=await synthesize(null,script,'script')
@@ -120,6 +130,7 @@ async function narrate(plan,checkpoint,Voice=EdgeTTS){
   }catch(e){if(/429|rate limit/i.test(e.message))limited=true}
  }
  await Promise.all([next(),next()])
+ if(shots.some(s=>s.fallback))for(const part of parts)if(part)part.fallback=true
  return parts
 }
 function fit(audio,seconds,index){

@@ -19,7 +19,7 @@ function direct(shot,line){
   /\b(great|wonderful|finally)\b/i.test(text)?'happy':
   /\b(trust me|i can|i will)\b/i.test(text)?'confident':'neutral'
  const mood=line.delivery||shot.delivery||cue?.expression||shot.expression
- const delivery=mood&&mood!=='neutral'&&Object.hasOwn(directions,mood)?mood:inferred
+ const delivery=(line.delivery||shot.delivery||mood!=='neutral')&&Object.hasOwn(directions,mood)?mood:inferred
  const [pace,gain,face]=directions[delivery]
  const pan=role<0||shot.cast.length<2?0:(2*role/(shot.cast.length-1)-1)*.32
  return {...line,delivery,pace,gain,face,pan}
