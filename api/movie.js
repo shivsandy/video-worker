@@ -5,6 +5,7 @@ const {waitUntil}=require('@vercel/functions')
 const {render}=require('../reel/encode.cjs')
 const {plan,places,InputError}=require('../reel/plan.cjs')
 
+const queue=require('../reel/dispatch.cjs')
 const {finalize,retryTransient}=require('../reel/finalize.cjs')
 const {lifetime,schedule}=require('../reel/retention.cjs')
 const {profile}=require('../reel/profiles.cjs')
@@ -91,12 +92,13 @@ async function capacity(story){
 }
 async function resume(id){
  const {job,etag}=await version(id)
- if(job.status!=='queued')return {existing:snapshot(job)}
+ if(snapshot(job).status!=='queued')return {existing:snapshot(job)}
+ if(job.queue_mode==='automatic'&&await queue.older(job,store(),version))return {existing:snapshot(job)}
  let lease
  try{
   lease=await acquire(store())
   await capacity(job.input)
-  Object.assign(job,{status:'rendering',stage:'audio',progress:5,started:Date.now()})
+  Object.assign(job,{status:'rendering',stage:'audio',progress:5,started:Date.now(),attempts:1})
   const saved=await writeJob(job,true,etag)
   return {job,story:structuredClone(job.input),lease,etag:saved.etag}
  }catch(e){
@@ -202,7 +204,8 @@ async function prepare(body){
  const previous=await readJson(jobPath(id))
  if(previous)return reuse(previous)
  let lease
- try{lease=await acquire(store())}catch(e){
+ const automatic=process.env.VERCEL==='1'&&!body.art&&(body.async===true||!!parent_id)
+ try{if(!automatic)lease=await acquire(store())}catch(e){
   const existing=await readJson(jobPath(id))
   if(existing)return reuse(existing)
   if(!(e instanceof BusyError)||body.art||!(body.async===true||parent_id))throw e
@@ -219,6 +222,18 @@ async function prepare(body){
  // Never persist arbitrary user artwork or expose the private storyboard in responses.
  if(!body.art)job.input=structuredClone(story)
  if(!lease)Object.assign(job,{status:'queued',stage:'queued',progress:0})
+ if(automatic)Object.assign(job,{queue_mode:'automatic',delivery_id:job.asset_id,queue_until:job.created+queue.queueMs,attempts:0})
+ // Publish before exposing a queued record. Losing the storage acknowledgement
+ // must never strand an accepted job without a wake-up.
+ if(automatic){
+  try{await retryTransient(()=>queue.publish(job))}
+  catch{
+   job.queue_mode='manual'
+   delete job.queue_until
+   delete job.delivery_id
+   console.warn('Queue unavailable, using manual fallback',id)
+  }
+ }
  let saved
  try{saved=await writeJob(job,false)}catch(e){
   const existing=await readJson(jobPath(job.job_id))
@@ -226,6 +241,7 @@ async function prepare(body){
   await release(store(),lease)
   return reuse(existing)
  }
+ if(job.queue_mode==='manual')return resume(id)
  return lease?{job,story,lease,etag:saved.etag}:{existing:snapshot(job)}
  }catch(e){try{await release(store(),lease)}catch{console.warn('Render lease will expire')}throw e}
 }
@@ -266,3 +282,11 @@ module.exports=async(req,res)=>{
  }
 }
 
+
+module.exports.dispatch=(message,deliveryCount)=>queue.deliver(message,{
+ deliveryCount,
+ read:version,write:writeJob,capacity,run,
+ older:job=>queue.older(job,store(),version),
+ acquire:()=>acquire(store()),release:lease=>release(store(),lease),
+ expire:()=>schedule(Date.now()+lifetime+2000)
+})

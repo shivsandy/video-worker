@@ -18,9 +18,13 @@ function validateId(id){
   throw new InputError('Use the job_id returned by create_pixel_reel.')
 }
 function snapshot(record,now=Date.now()){
- const {input,fingerprint,...job}=record
+ const {input,fingerprint,delivery_id,...job}=record
  if(job.status==='done'&&job.expires_at&&now>=job.expires_at)
   return {...job,status:'expired',error:'Output expired. Use a new request_id to render again.',error_code:'EXPIRED',retryable:false}
+ if(job.status==='queued'&&job.queue_until&&now>=job.queue_until)
+  return {...job,status:'failed',stage:'failed',error_code:'QUEUE_TIMEOUT',retryable:!!input,error:'Queue wait expired. Retry explicitly.'}
+ if(job.status==='rendering'&&job.queue_mode==='automatic'&&job.attempts===1&&now-job.started>310000&&now-job.started<660000)
+  return {...job,stage:'recovering',estimated_remaining_seconds:null}
  if(job.status==='rendering'&&now-(job.started||job.created)>310000){
   return {...job,status:'failed',error_code:'RENDER_TIMEOUT',retryable:!!input,
    error:input?'Render interrupted. Use retry_pixel_reel with this job ID.':'Render timed out. Submit a shorter story.'}
