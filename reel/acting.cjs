@@ -47,10 +47,10 @@ function speechWeight(shot,id,index,t){
   const cue=shot.dialogue?.find(d=>d.speaker===id&&t>=d.at&&t<d.at+d.duration)
   return cue?smooth(Math.min(t-cue.at,cue.at+cue.duration-t)/.18):shot.dialogue?.length?0:shot.speaker?Number(shot.speaker===id):Number(shot.action==='talk'&&index===0)
  }
- const center=Math.round(t*24)
+ const fps=shot.visemeFps||24,center=Math.round(t*fps)
  let weight=0
  for(let j=-4;j<=4;j++){
-  const f=frames[center+j]
+  const f=frames[center+Math.round(j*fps/24)]
   if(f?.active&&(f.speaker?f.speaker===id:index===0))weight+=(5-Math.abs(j))/25
  }
  return Math.min(1,weight)

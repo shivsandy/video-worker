@@ -49,21 +49,25 @@ function offline(text,voice){
 async function narrate(plan,checkpoint,Voice=EdgeTTS){
  plan={...plan,shots:plan.shots.map(s=>s.voice==='en-US-DavisNeural'?{...s,voice:'en-US-ChristopherNeural'}:s)}
  const hosted=process.env.VERCEL==='1'
- if((hosted&&plan.speech_engine!=='edge'||!hosted&&process.env.KOKORO_DIR&&process.env.REEL_NODE_TTS==='1')&&Voice===EdgeTTS){
+ const strict=plan.speech_engine==='kokoro',edge=plan.speech_engine==='edge'
+ if(!hosted&&strict&&!process.env.KOKORO_DIR)throw Error('Kokoro unavailable. Configure KOKORO_DIR.')
+ if(!hosted&&edge&&process.env.REEL_OFFLINE==='1')throw Error('Edge speech requires network access.')
+
+ if(!edge&&(hosted||process.env.KOKORO_DIR&&process.env.REEL_NODE_TTS==='1')&&(strict||Voice===EdgeTTS)){
   try{
    return await require('./kokoro.cjs').batch(plan.shots,hosted?undefined:process.env.KOKORO_DIR)
   }catch(err){
    console.warn('Kokoro batch unavailable',err.code||err.name)
    if(plan.speech_engine==='kokoro')throw Error('Kokoro unavailable. Retry, split long dialogue or choose Edge.')
-   plan.shots.forEach(s=>{s.fallback=true})
+   if(hosted)plan.shots=plan.shots.map(s=>({...s,fallback:true}))
   }
  }
- if(!process.env.VERCEL&&(process.env.KOKORO_DIR||process.env.PIPER_BIN||process.env.REEL_OFFLINE==='1')){
+ if(!hosted&&!edge&&(process.env.KOKORO_DIR||process.env.PIPER_BIN||process.env.REEL_OFFLINE==='1')){
   const decodeWav=wav=>execFileSync(ff,['-v','error','-i','pipe:0',...pcm,'pipe:1'],{input:wav,maxBuffer:32000000})
   if(process.env.KOKORO_DIR){
    try{return require('./neural.cjs').batch(plan.shots,decodeWav)}
    catch(e){
-    if(!process.env.PIPER_BIN)throw e
+    if(strict||!process.env.PIPER_BIN)throw e
     console.warn('Kokoro failed. Retrying entire cast with configured Piper models.')
    }
   }
@@ -113,7 +117,7 @@ async function narrate(plan,checkpoint,Voice=EdgeTTS){
    catch{
     // Never switch timbre mid-conversation unless explicitly requested.
     parts[i]=null
-    if(process.env.REEL_ALLOW_BASIC_VOICE==='1'){
+    if(!edge&&!hosted&&process.env.REEL_ALLOW_BASIC_VOICE==='1'){
      try{parts[i]=offline(shot.subtitle,shot.voice)}catch{}
     }
    }

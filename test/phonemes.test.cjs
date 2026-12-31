@@ -44,3 +44,31 @@ test('reject unknown providers and graph variants',()=>{
  assert.throws(()=>require('../reel/plan.cjs').plan({speech_engine:'other'}),/speech/)
  assert.throws(()=>require('../reel/weights.cjs').timedGraph(Buffer.alloc(20)),/duration/)
 })
+test('strict local providers never silently route through another engine',async t=>{
+ const {narrate}=require('../reel/speech.cjs')
+ const env=process.env
+ t.after(()=>{process.env=env})
+ process.env={REEL_OFFLINE:'1',REEL_ALLOW_BASIC_VOICE:'1'}
+ const shots=[{subtitle:'Stay here.'}]
+ await assert.rejects(narrate({shots,speech_engine:'kokoro'}),/KOKORO_DIR/)
+ await assert.rejects(narrate({shots,speech_engine:'edge'}),/network/)
+ process.env.KOKORO_DIR='fixture'
+ process.env.PIPER_BIN='fixture'
+ t.mock.method(require('../reel/neural.cjs'),'batch',()=>{throw Error('missing weights')})
+ await assert.rejects(narrate({shots,speech_engine:'kokoro'}),/missing weights/)
+})
+test('voice alias reserves its actual bank during automatic casting',()=>{
+ const cast=require('../reel/voices.cjs').assign([{id:'one',voice:'en-US-DavisNeural'},{id:'two',voice:'en-US-GuyNeural'},{id:'three'}])
+ assert.equal(cast[0].voice,'en-US-DavisNeural')
+ assert.equal(cast[2].voice,'en-US-JennyNeural')
+})
+test('visemes use output frame windows and close after fitted speech',()=>{
+ const speech=Buffer.alloc(48000*4)
+ for(let i=0;i<24000;i++)speech.writeFloatLE(.2,i*4)
+ for(const fps of [12,24,30]){
+  const frames=mouthFrames('ah',[],speech,1,1,'a',[0],undefined,fps,.001)
+  assert.equal(frames.length,fps)
+  assert.ok(frames[fps/2-1].open>0)
+  assert.ok(frames.slice(fps/2).every(f=>f.shape==='closed'))
+ }
+})

@@ -118,3 +118,9 @@ The upstream project supports direct CLI rendering from a topic or a prepared sc
 Terminal writes use conditional versions. A lost acknowledgement triggers a read before retry. Only the same rendering generation may continue writing. A cancellation or replacement wins. Scheduling gets up to three attempts with bounded backoff. If all attempts fail, the worker fails closed and does not publish an export without a cleanup schedule. The expiry sweep also includes late completion metadata for expired videos and skips queued or recently started work. Temporary storage outages can delay cleanup. Signed access ends no later than the recorded expiry.
 
 The offline QA matrix now includes a 90-second, four-role cinematic export. It checks all 2,700 frames, H.264, AAC stereo at 48 kHz, caption generation, duplicate submission, lease release and the three-hour expiry window. CI uses offline test speech. Use a separate hosted render with speech_engine set to kokoro to verify neural inference.
+
+### Phase 8 speech and mouth timing
+
+Select kokoro for on-worker neural speech with model timing, edge for online speech, or auto to allow hosted Edge fallback. Locally, strict Kokoro requires KOKORO_DIR. Set REEL_NODE_TTS=1 for the Node CPU implementation. Offline mode refuses explicit Edge. Character voices persist across scenes unless overridden per line. Christopher, Guy, Aria and Jenny select Michael, Fenrir, Heart and Bella respectively on Kokoro.
+
+Completed jobs expose audio.cast with speaker, provider, voice ID and line count, plus audio.phoneme_lines and audio.viseme_fps. Mouth samples follow the export clock (12/24/30 fps). Edge timing is estimated. Select a fresh job to regenerate older exports.

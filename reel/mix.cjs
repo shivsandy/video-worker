@@ -27,11 +27,22 @@ async function mix(plan,dir,checkpoint){
  const segments=lines(plan).map(l=>require('./direction.cjs').direct(plan.shots[l.index],l))
  const parts=segments.length?await narrate({...plan,shots:segments},checkpoint):[]
  if(parts.some(p=>p?.fallback))report.add('Kokoro unavailable. Entire cast rendered with Edge and estimated mouth timing.')
- const local=new Set()
- for(const shot of plan.shots)if(shot.procedural)shot.visemes=Array.from({length:shot.duration*24},()=>({shape:'closed',open:0}))
+ const local=new Set(),fps=require('./profiles.cjs').profile(plan.quality).fps
+ const cast=new Map()
+ for(const shot of plan.shots)if(shot.procedural){
+  shot.visemeFps=fps
+  shot.visemes=Array.from({length:shot.duration*fps},()=>({shape:'closed',open:0}))
+ }
  for(const [i,line] of segments.entries()){
   const shot=plan.shots[line.index]
   if(!parts[i])throw Error('Missing dialogue in scene '+(line.index+1))
+  const provider=parts[i].engine||(parts[i].offline?'basic':'edge')
+  const voice=line.voice==='en-US-DavisNeural'?'en-US-ChristopherNeural':
+   line.voice||(provider==='edge'&&process.env.REEL_VOICE)||'en-US-AriaNeural'
+  const speaker=line.speaker||'Narrator'
+  const key=JSON.stringify([speaker,provider,voice])
+  if(!cast.has(key))cast.set(key,{speaker,provider,voice,lines:0})
+  cast.get(key).lines++
   if(parts[i].offline)local.add(line.index+1)
   const {speech,tempo}=fit(parts[i].audio,line.duration,line.index)
   if(parts[i].phones)parts[i].words=require('./alignment.cjs').words(parts[i].phones,line.subtitle)
@@ -43,10 +54,11 @@ async function mix(plan,dir,checkpoint){
   pans.fill(line.pan,Math.floor(start*100),Math.ceil((start+len/rate)*100))
   for(let j=0;j<len;j++)audio[Math.round(start*rate)+j]=speech.readFloatLE(j*4)
   if(shot.procedural){
-   const visemes=mouthFrames(line.subtitle,parts[i].words,speech,tempo,line.duration,line.speaker,starts,parts[i].phones)
+   const first=Math.ceil((line.at+.09)*fps-1e-8),offset=first/fps-(line.at+.09)
+   const visemes=mouthFrames(line.subtitle,parts[i].words,speech,tempo,len/rate,line.speaker,starts,parts[i].phones,fps,offset)
    for(let j=0;j<visemes.length;j++){
-    const frame=Math.round((line.at+.09)*24)+j
-    if(frame<shot.visemes.length)shot.visemes[frame]={...visemes[j],face:line.face,active:j/24<len/rate}
+    const frame=first+j
+    if(frame<shot.visemes.length&&j/fps+offset<len/rate)shot.visemes[frame]={...visemes[j],face:line.face,active:true}
    }
   }
   if(shot.captions!==false)caption(line.subtitle,start,len/rate,starts,line.speaker)
@@ -103,6 +115,8 @@ async function mix(plan,dir,checkpoint){
  if(voiceEnergy&&scoreEnergy>voiceEnergy*.25)report.add('Music within 6 dB of dialogue')
  sound.normalize(output,.10,.86)
  plan.audioReport=stereo.validate(output,plan.duration,segments,cues,report)
+ plan.audioReport.cast=[...cast.values()]
+ plan.audioReport.viseme_fps=fps
  plan.audioReport.phoneme_lines=parts.filter(p=>p.phones?.length).length
  plan.audioReport.phonemes=parts.reduce((n,p)=>n+(p.phones?.length||0),0)
  plan.audioReport.providers=[...new Set(parts.map(p=>p.engine||(p.offline?'basic':'edge')))]

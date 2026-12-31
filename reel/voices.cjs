@@ -7,7 +7,7 @@ const profiles={
 }
 const voices=Object.keys(profiles)
 function assign(cast){
- const used=new Set(cast.map(c=>c.voice))
+ const used=new Set(cast.map(c=>c.voice==='en-US-DavisNeural'?'en-US-ChristopherNeural':c.voice))
  const result=cast.map(c=>({...c,gender:c.gender||role(c.id)}))
  for(const c of result.filter(c=>!c.voice).sort((a,b)=>Number(!!b.gender)-Number(!!a.gender))){
   const options=voices.filter(v=>!c.gender||profiles[v].gender===c.gender)

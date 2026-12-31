@@ -76,7 +76,7 @@ function person(b,p,ch,t,shot,index){
  const walk=['walk','run','dash','sprint'].includes(p.action)||Math.abs(p.travel||0)>.1&&p.strike<.25,cycle=(p.travel||0)*Math.PI/20,step=p.gait?.swing??(walk?Math.sin(cycle):0)
  const x=p.x-(p.hit||0)*p.side*10
  const cue=shot.dialogue?.find(d=>t>=d.at&&t<d.at+d.duration)
- const mouth=shot.visemes?.[Math.min(shot.visemes.length-1,Math.round(t*24))]
+ const mouth=shot.visemes?.[Math.min(shot.visemes.length-1,Math.round(t*(shot.visemeFps||24)))]
  const speaking=mouth&&(mouth.speaker?mouth.speaker===ch.id:index===0)
  const talking=mouth?speaking&&mouth.active:cue?cue.speaker===ch.id:shot.speaker?shot.speaker===ch.id:p.action==='talk'&&index===0
  const listening=mouth?.active&&!speaking

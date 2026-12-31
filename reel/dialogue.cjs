@@ -30,18 +30,18 @@ function wordStarts(text,words,speech,tempo){
  const starts=tokens.map((_,i)=>estimate(i))
  return starts.every((v,i)=>v<len/rate&&(!i||v>starts[i-1]))?starts:tokens.map((_,i)=>len/rate*i/tokens.length)
 }
-function mouthFrames(text,words,speech,tempo,seconds,speaker,starts=wordStarts(text,words,speech,tempo),phones){
+function mouthFrames(text,words,speech,tempo,seconds,speaker,starts=wordStarts(text,words,speech,tempo),phones,fps=24,offset=0){
  const at=phones?.length?require("./alignment.cjs").align(phones,tempo):null
  const rate=48000,len=speech.length/4,tokens=text.trim().split(/\s+/)
  let jaw=0
- return Array.from({length:Math.ceil(seconds*24)},(_,f)=>{
-  const t=f/24,a=Math.max(0,Math.floor(t*rate)),b=Math.min(len,a+2000)
+ return Array.from({length:Math.ceil(seconds*fps)},(_,f)=>{
+  const t=f/fps+offset,a=Math.max(0,Math.floor(t*rate)),b=Math.min(len,a+rate/fps)
   let sum=0,n=0;for(let j=a;j<b;j+=16){sum+=Math.abs(speech.readFloatLE(j*4));n++}
   let i=starts.findLastIndex(s=>s<=t);if(i<0)i=0
   const word=tokens[i].replace(/[^a-z]/gi,'')||'a',end=starts[i+1]??len/rate
   const sounds=word.match(/ph|th|sh|ch|oo|ou|ee|./gi)
   const char=sounds[Math.max(0,Math.min(sounds.length-1,Math.floor((t-starts[i])/Math.max(.001,end-starts[i])*sounds.length)))]
-  let shape=at?at(t+1/48):mouthShape(char),open=Math.min(1,n?sum/n*12:0)
+  let shape=at?at(t+.5/fps):mouthShape(char),open=Math.min(1,n?sum/n*12:0)
   if(open<.08||t>=len/rate||shape==='closed'){shape='closed';open=0}
   jaw=open===0?0:jaw*.3+open*.7
   return {speaker,shape,open:jaw}
