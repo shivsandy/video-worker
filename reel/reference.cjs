@@ -53,4 +53,23 @@ function paint(b,runs,top,bottom,height,side,rect){
   rect(b,cx+(side<0?-x-len:x),top[1]+(bottom[1]-top[1])*u,len,Math.max(1,(bottom[1]-top[1])/height),color)
  }
 }
-module.exports={rig,layers,paint}
+// Compile once, indexed by shot object so repeated frame seeks stay stateless.
+const tracks=new WeakMap()
+function parts(part){
+ return ['leftArm','rightArm','leftLeg','rightLeg'].map((name,i)=>
+  !part||part==='body'||part===name||part===(i<2?'arms':'legs'))
+}
+function joints(shot,id){
+ if(!shot.keyframes?.length)return null
+ if(!tracks.has(shot)){
+  const cast=new Map()
+  for(const key of shot.keyframes){
+   if(!cast.has(key.actor))cast.set(key.actor,[[],[],[],[]])
+   const limbs=cast.get(key.actor)
+   parts(key.part).forEach((active,i)=>{if(active)limbs[i].push(key)})
+  }
+  tracks.set(shot,cast)
+ }
+ return tracks.get(shot).get(id)
+}
+module.exports={rig,layers,paint,joints,parts}

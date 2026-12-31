@@ -1,5 +1,6 @@
 // Deterministic layered pixel scene at the native artwork resolution.
 const physics=require('./physics.cjs')
+const cutout=require('./cutout.cjs')
 const reference=require('./reference.cjs')
 const director=require('./director.cjs')
 const lighting=require('./lighting.cjs')
@@ -91,19 +92,20 @@ function person(b,p,ch,t,shot,index){
  const head=[shoulder[0]+(fighting?p.side*4:0)+(emotion==='confused'?4:0)+p.side*(pose.turn-1)*4+(listening?p.gaze*1.5:0),shoulder[1]-24+nod]
  const shadow=shot.lighting==='fire'?Math.sin(t*6)*9:shot.lighting==='day'?-15:8
  ellipse(b,p.x+shadow,503,31+jump*.12,6,0x242633)
- const artwork=ch.sprite&&ch.spriteMode==='layered'?reference.layers(ch):null
+ const artwork=ch.spriteMode==='cutout'?cutout.extract(ch):ch.sprite&&ch.spriteMode==='layered'?reference.layers(ch):null
  if(ch.sprite&&!artwork)return visual.sprite(b,ch,{...p,y},t,rect)
  acting.fabric(b,ch,shoulder,head,p.side,pose.wind,cloth,hair,shade,poly,segment)
- const custom=shot.keyframes?.filter(k=>k.actor===ch.id)
- const angles=custom?.length?interpolate(custom,t):null
- const weight=angles?smooth(Math.min(t-custom[0].time+.15,custom.at(-1).time-t+.15)/.15):0
+ const tracks=reference.joints(shot,ch.id)
  const chain=(root,target,l1,l2,bend,c,w,idx)=>{
   const pin=p.pin&&bend===p.side&&p.pin.leg===(idx>=4)?p.pin:null
   if(pin)target=target.map((value,i)=>value+(pin.point[i]-value)*pin.weight)
+  const custom=tracks?.[idx/2]
+  const weight=custom?.length?smooth(Math.min(t-custom[0].time+.15,custom.at(-1).time-t+.15)/.15):0
   const influence=weight*(1-(pin?.weight||0))
   // IK bend is the perpendicular sign, opposite the limb side for downward limbs.
   let [mid,end]=ik(root,target,l1,l2,-bend)
   if(influence){
+   const angles=interpolate(custom,t)
    // Blend angularly on the shortest arc. Cartesian interpolation
    // shortens the bones at intermediate keyframes.
    const blend=(from,to)=>from+Math.atan2(Math.sin(to-from),Math.cos(to-from))*influence
@@ -113,6 +115,11 @@ function person(b,p,ch,t,shot,index){
    end=[mid[0]+Math.sin(d)*l2,mid[1]+Math.cos(d)*l2]
   }
   segment(b,root,mid,w+4,shade(c,-45));segment(b,mid,end,w+3,shade(c,-45));segment(b,root,mid,w,c);segment(b,mid,end,w,shade(c,-13))
+  if(artwork?.limbs){
+   const [upper,lower]=artwork.limbs[idx/2]
+   cutout.bone(b,upper,root,mid,rect)
+   cutout.bone(b,lower,mid,end,rect)
+  }
   return end
  }
  for(let i of [-1,1]){
@@ -122,6 +129,7 @@ function person(b,p,ch,t,shot,index){
   const foot=[root[0]+dx+(fighting?i*6*(1-kick):0)+i*pose.tuck*8+p.side*(kick*58+pose.seat*27-pose.fall*24),y-dy*(1+pose.rush*.45)-kick*74-pose.tuck*(i===p.side?25:14)]
   const end=chain(root,foot,29,29,i,shade(cloth,-32),12,i===-1?4:6)
   rect(b,end[0]-7,end[1]-3,19,7,0x202432);rect(b,end[0]-7,end[1]+3,19,2,0x777987)
+  if(artwork?.boots)reference.paint(b,artwork.boots[i<0?0:1],[end[0],end[1]-3],[end[0],end[1]+4],7,1,rect)
  }
  const outline=shade(cloth,-46)
  poly(b,[[shoulder[0]-width,shoulder[1]-5],[shoulder[0]+width,shoulder[1]-5],[hip[0]+15,hip[1]+4],[hip[0]-15,hip[1]+4]],outline)
@@ -175,7 +183,7 @@ function person(b,p,ch,t,shot,index){
    target[0]=x+dir*gx;target[1]=root[1]+gy
   }
   const end=chain(root,target,24,24,i,skin,10,i===-1?0:2)
-  segment(b,root,[root[0]+(end[0]-root[0])*.27,root[1]+(end[1]-root[1])*.27],14,shade(cloth,-8))
+  if(!artwork?.limbs)segment(b,root,[root[0]+(end[0]-root[0])*.27,root[1]+(end[1]-root[1])*.27],14,shade(cloth,-8))
   if(task&&i===dir){
    const [hx,hy]=end,u=t/shot.duration
    const draw=(id,x,y)=>require('./assets.cjs').drawProps(b,{props:[{id,x,y}]},t,rect,true)
@@ -191,6 +199,7 @@ function person(b,p,ch,t,shot,index){
    }
   }
   ellipse(b,end[0],end[1],6,5,shade(skin,10))
+  if(artwork?.gloves)reference.paint(b,artwork.gloves[i<0?0:1],[end[0],end[1]-4],[end[0],end[1]+4],8,1,rect)
  }
  rect(b,head[0]-6,head[1]+13,12,15,shade(skin,-22))
  ellipse(b,head[0],head[1]+(speaking?mouth.open:0),19,23,shade(skin,-40))

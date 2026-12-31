@@ -8,8 +8,13 @@ function interpolate(keys,t){
  if(t<=keys[0].time)return keys[0].angles
  const i=keys.findIndex(k=>k.time>=t)
  if(i<0)return keys.at(-1).angles
- const a=keys[i-1],b=keys[i],u=smooth((t-a.time)/(b.time-a.time))
- return a.angles.map((x,j)=>lerp(x,b.angles[j],u))
+ const a=keys[i-1],b=keys[i],phase=(t-a.time)/(b.time-a.time)
+ if(t===b.time)return b.angles
+ const u=a.easing==='hold'?0:a.easing==='linear'?phase:smooth(phase)
+ return a.angles.map((x,j)=>{
+  const delta=b.angles[j]-x
+  return x+(Math.abs(delta)>Math.PI?Math.atan2(Math.sin(delta),Math.cos(delta)):delta)*u
+ })
 }
 // Two-bone inverse kinematics with clamped reach.
 function ik(a,b,l1,l2,bend=1){

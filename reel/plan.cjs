@@ -53,9 +53,9 @@ function plan(story,art={}){
    check(ch&&typeof ch.id==='string'&&/^[a-z0-9_-]{1,32}$/.test(ch.id)&&!ids.has(ch.id),'Character IDs must be unique slugs.')
    ids.add(ch.id)
    check(ch.style==null||['balanced','power','swift'].includes(ch.style),'Invalid combat style.')
-   check(ch.spriteMode==null||ch.sprite&&['strip','rig','layered'].includes(ch.spriteMode),'Sprite mode requires a sprite strip.')
+   check(ch.spriteMode==null||ch.sprite&&['strip','rig','layered','cutout'].includes(ch.spriteMode),'Sprite mode requires a sprite strip.')
    check(ch.ability==null||['shockwave','flame','electric'].includes(ch.ability),'Invalid finisher ability.')
-   if(ch.sprite!=null)check(require('./visual.cjs').valid(ch.sprite),'Use a 256 by 128 PNG sprite strip up to 48 KiB.')
+   if(ch.sprite!=null&&ch.spriteMode!=='cutout')check(require('./visual.cjs').valid(ch.sprite),'Use a 256 by 128 PNG sprite strip up to 48 KiB.')
    check(ch.accessory==null||accessories.includes(ch.accessory),'Invalid accessory.')
    check(ch.build==null||['slim','athletic','stocky'].includes(ch.build),'Unsupported character build.')
    check(ch.hairstyle==null||['short','spiky','long'].includes(ch.hairstyle),'Unsupported hairstyle.')
@@ -63,7 +63,14 @@ function plan(story,art={}){
    check(ch.voice==null||validVoice(ch.voice),'Unsupported character voice.')
    for(const key of ['skin','hair','outfit','eyes'])check(ch[key]==null||typeof ch[key]==='string'&&/^#[0-9a-f]{6}$/i.test(ch[key]),'Character colors must be #RRGGBB.')
   }
-  cast=assign(cast.map(require("./reference.cjs").rig))
+  cast=assign(cast).map(ch=>{
+   if(ch.spriteMode!=='cutout')return require('./reference.cjs').rig(ch)
+   try{return require('./cutout.cjs').rig(ch)}
+   catch(e){
+    const hint=/^(Expected one|Center the|Use transparent|Use a base64|Use an 8-bit)/.test(e.message)?e.message:'Use one transparent upright PNG up to 512 × 1024 and 48 KiB.'
+    throw new InputError('Invalid cutout for '+ch.id+'. '+hint)
+   }
+  })
  }
  const combat=story.mode==='battle'||(story.mode==null&&(scenes.some(s=>battle.includes(s.action))||/demon|battle|duel|rampage|sword fight/i.test(prompt)))
  const timed=scenes.some(s=>s.duration!=null)
@@ -158,9 +165,17 @@ function plan(story,art={}){
     check(Array.isArray(s.keyframes)&&s.keyframes.length<=64,label+'maximum 64 keyframes.')
     const last=Object.create(null)
     extra.keyframes=s.keyframes.map(k=>{
-     check(k&&ids.includes(k.actor)&&Number.isFinite(k.time)&&k.time>=0&&k.time<=len&&(last[k.actor]===undefined||k.time>last[k.actor])&&Array.isArray(k.angles)&&k.angles.length===8&&k.angles.every(a=>Number.isFinite(a)&&Math.abs(a)<=Math.PI),label+'invalid keyframe; eight joint angles in radians.')
-     last[k.actor]=k.time
-     return {actor:k.actor,time:k.time,angles:k.angles}
+     check(k&&ids.includes(k.actor)&&Number.isFinite(k.time)&&k.time>=0&&k.time<=len&&Array.isArray(k.angles)&&k.angles.length===8&&k.angles.every(a=>Number.isFinite(a)&&Math.abs(a)<=Math.PI),label+'invalid keyframe; eight joint angles in radians.')
+     check(k.easing==null||['smooth','linear','hold'].includes(k.easing),label+'invalid keyframe easing.')
+     check(k.part==null||['body','arms','legs','leftArm','rightArm','leftLeg','rightLeg'].includes(k.part),label+'invalid keyframe part.')
+     const times=last[k.actor]??=Array(4).fill(-1)
+     require('./reference.cjs').parts(k.part).forEach((active,i)=>{
+      if(active){
+       check(k.time>times[i],label+'keyframe times must increase on each limb.')
+       times[i]=k.time
+      }
+     })
+     return {actor:k.actor,time:k.time,angles:k.angles,...(k.part?{part:k.part}:{}),...(k.easing?{easing:k.easing}:{})}
     })
    }
    Object.assign(extra,{expression:s.expression,lighting:s.lighting,procedural:true,cast:ids.map(id=>cast.find(ch=>ch.id===id)),explicitCast:s.characters!=null,effects,speaker:s.speaker,voice:s.voice||members.find(c=>c.id===s.speaker)?.voice})
