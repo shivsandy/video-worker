@@ -68,9 +68,10 @@ function person(b,p,ch,t,shot,index){
  const stable=hash(ch.id||String(index)),fallback=stable%2?0x324f78:0x883e54,skin=ch.skin?parseInt(ch.skin.slice(1),16):0xe2aa89,cloth=ch.outfit?parseInt(ch.outfit.slice(1),16):fallback,hair=ch.hair?parseInt(ch.hair.slice(1),16):0x161d2d,eyes=ch.eyes?parseInt(ch.eyes.slice(1),16):0xedd6b5
  const profile=shot.view==='left'||shot.view==='right',dir=shot.view==='left'?-1:1
  const task=shot.interaction?.actor===ch.id?shot.interaction:null
- const fighting=!!p.pin||p.action==='standoff'||p.action==='block'
+ const ready=shot.action==='standoff'||shot.contacts?.length>0
+ const fighting=ready||!!p.pin||p.action==='standoff'||p.action==='block'
  const width=(profile?.72:fighting?.85:1)*({slim:18,athletic:24,stocky:29}[ch.build]||22)
- const walk=['walk','run','dash','sprint'].includes(p.action)||Math.abs(p.travel||0)>.1&&p.strike<.25,cycle=(p.travel||0)*Math.PI/20,step=walk?Math.sin(cycle):0
+ const walk=['walk','run','dash','sprint'].includes(p.action)||Math.abs(p.travel||0)>.1&&p.strike<.25,cycle=(p.travel||0)*Math.PI/20,step=p.gait?.swing??(walk?Math.sin(cycle):0)
  const x=p.x-(p.hit||0)*p.side*10
  const cue=shot.dialogue?.find(d=>t>=d.at&&t<d.at+d.duration)
  const mouth=shot.visemes?.[Math.min(shot.visemes.length-1,Math.round(t*24))]
@@ -80,10 +81,13 @@ function person(b,p,ch,t,shot,index){
  const emotion=speaking&&mouth.active&&mouth.face&&mouth.face!=='neutral'?mouth.face:expressionAt(shot,ch.id,t,p.hit?'fear':['punch','kick','clash','finisher','transform'].includes(p.action)?'angry':'neutral')
  const pose=acting.body(p,t,stable,emotion)
  const jump=pose.rise,y=p.y-jump
- const nod=listening?Math.sin(t*4+stable)*1.7:talking?Math.sin(t*6)*1.2:0
+ const speech=acting.speechWeight(shot,ch.id,index,t)
+ const nod=listening?Math.sin(t*4+stable)*1.7:speech*Math.sin(t*6)*1.2
  const breath=Math.sin(t*3+stable%4)*1.5+(p.load||0)*8
  const damage=(shot.wear?.[ch.id]||0)+(shot.contacts||[]).filter(e=>e.at<=t&&!e.blocked&&e.target===ch.id).length
- const hip=[x,y-54+Math.abs(step)*3+pose.drop],shoulder=[x+pose.lean+(p.tilt||0)+p.side*(p.strike*13-(p.load||0)*7+(p.action==='dodge'?-12*p.blend:0)),hip[1]-48+breath+pose.slump*6+pose.fall*16]
+ const reach=p.gait?Math.max(Math.abs(p.gait.feet[0][0]),Math.abs(p.gait.feet[1][0])):0
+ const extension=fighting?0:(1-Math.max(pose.seat,pose.fall))*Math.min(3.6,Math.sqrt(58**2-reach**2)-54)
+ const hip=[x,y-54-extension+(p.gait?.bob??Math.abs(step)*3)+pose.drop],shoulder=[x+pose.lean+(p.tilt||0)+p.side*(p.strike*13-(p.load||0)*7+(p.action==='dodge'?-12*p.blend:0)),hip[1]-48+breath+pose.slump*6+pose.fall*16]
  const head=[shoulder[0]+(fighting?p.side*4:0)+(emotion==='confused'?4:0)+p.side*(pose.turn-1)*4+(listening?p.gaze*1.5:0),shoulder[1]-24+nod]
  const shadow=shot.lighting==='fire'?Math.sin(t*6)*9:shot.lighting==='day'?-15:8
  ellipse(b,p.x+shadow,503,31+jump*.12,6,0x242633)
@@ -97,7 +101,8 @@ function person(b,p,ch,t,shot,index){
   const pin=p.pin&&bend===p.side&&p.pin.leg===(idx>=4)?p.pin:null
   if(pin)target=target.map((value,i)=>value+(pin.point[i]-value)*pin.weight)
   const influence=weight*(1-(pin?.weight||0))
-  let [mid,end]=ik(root,target,l1,l2,bend)
+  // IK bend is the perpendicular sign, opposite the limb side for downward limbs.
+  let [mid,end]=ik(root,target,l1,l2,-bend)
   if(influence){
    // Blend angularly on the shortest arc. Cartesian interpolation
    // shortens the bones at intermediate keyframes.
@@ -113,8 +118,8 @@ function person(b,p,ch,t,shot,index){
  for(let i of [-1,1]){
   const root=[hip[0]+i*9,hip[1]]
   const kick=p.action==='kick'&&i===p.side?p.strike:0
-  const [dx,dy]=walk?stride(p.travel||0,i):[0,0]
-  const foot=[root[0]+dx+(fighting&&!walk?i*8*(1-kick):0)+p.side*(kick*58+pose.seat*27-pose.fall*24),y-dy*(1+pose.rush*.45)-kick*74]
+  const [dx,dy]=p.gait?.feet[i===-1?0:1]??(walk?stride(p.travel||0,i):[0,0])
+  const foot=[root[0]+dx+(fighting?i*6*(1-kick):0)+i*pose.tuck*8+p.side*(kick*58+pose.seat*27-pose.fall*24),y-dy*(1+pose.rush*.45)-kick*74-pose.tuck*(i===p.side?25:14)]
   const end=chain(root,foot,29,29,i,shade(cloth,-32),12,i===-1?4:6)
   rect(b,end[0]-7,end[1]-3,19,7,0x202432);rect(b,end[0]-7,end[1]+3,19,2,0x777987)
  }
@@ -143,12 +148,13 @@ function person(b,p,ch,t,shot,index){
  }
  for(let i of [-1,1]){
   const root=[shoulder[0]+i*width,shoulder[1]+3]
-  const gesture=talking?Math.sin(t*4+i+stable%5)*10:p.action==='transform'?Math.sin(t*3)*12:0
+  const gesture=speech?Math.sin(t*4+i+stable%5)*10*speech:p.action==='transform'?Math.sin(t*3)*12:0
   const active=i===p.side&&p.action!=='kick'
   const guard=['block','standoff','clash','punch','finisher','kick','throw','grab'].includes(p.action)
-  const target=[root[0]+i*(guard?8:5)+p.side*(active?p.strike*55:0)+gesture,root[1]+(p.action==='transform'?-23:guard?4:39)-(active?p.strike*4:0)+(walk?i*step*9:0)]
-  if((talking||pose.gesture)&&!guard&&i===p.side){target[1]-=(pose.gesture||1)*(25+12*Math.sin(t*3+stable));target[0]+=p.side*18*(pose.gesture||1)}
+  const target=[root[0]+i*(guard?8:5)+p.side*(active?p.strike*55:0)+gesture,root[1]+(p.action==='transform'?-23:guard?4:46)-(active?p.strike*4:0)+(walk?i*step*9:0)]
+  if((speech||pose.gesture)&&!guard&&i===p.side){target[1]-=(pose.gesture||speech)*(25+12*Math.sin(t*3+stable));target[0]+=p.side*18*(pose.gesture||speech)}
   if(walk&&!guard)target[0]-=i*step*(12+pose.rush*10)
+  if(pose.tuck){target[1]-=pose.tuck*51;target[0]+=i*pose.tuck*21}
   if(p.action==='fly')target[1]-=68*Math.sin(Math.PI*p.phase)
   if(fighting&&guard&&p.action!=='block'){
    const rear=i!==p.side
@@ -156,8 +162,10 @@ function person(b,p,ch,t,shot,index){
    target[1]-=(rear?17:10)*(1-p.strike)
   }
   if(p.action==='block'){target[1]-=22;target[0]=x+p.side*28+i*5}
-  if(shot.moves&&p.action!=='standoff'){
-   const guardX=root[0]+i*8,guardY=root[1]+4
+  if(shot.moves&&p.action!=='standoff'&&(p.action!=='idle'||ready)){
+   const rear=i!==p.side
+   const guardX=root[0]+i*(ready?8:5)+(ready?p.side*(rear?19:6):0)
+   const guardY=root[1]+(ready?4-(rear?17:10):46)
    target[0]=guardX+(target[0]-guardX)*p.blend
    target[1]=guardY+(target[1]-guardY)*p.blend
   }

@@ -18,7 +18,7 @@ function checkLine(speech,line,report){
 function events(shot){
  const cues=[]
  for(const m of shot.moves||[shot]){
-  if(['land','fall','jump','fly'].includes(m.action))cues.push([(m.at||0)+m.duration*(m.action==='land'?.45:.96),'land'])
+  if(['land','fall','jump','fly'].includes(m.action))cues.push([(m.at||0)+m.duration*(m.action==='land'?.45:m.action==='jump'?.84:.96),'land'])
   if(!shot.moves)continue
   if(['kick','punch','airkick','throw','dash','finisher'].includes(m.action)){
    cues.push([m.at+.27*m.duration,'cloth'])

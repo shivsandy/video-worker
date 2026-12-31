@@ -2,6 +2,11 @@ const {staging}=require('./motion.cjs')
 // Follow the same distance-based stride as the foot poses.
 function steps(shot){
  if(!shot.procedural)return []
+ if(shot.marks?.length){
+  const {contacts}=require('./gait.cjs')
+  const times=shot.marks.flatMap(track=>track.keys.flatMap(contacts))
+  return [...new Set(times.map(t=>Math.min(t,Math.max(0,shot.duration-.04))))].sort((a,b)=>a-b)
+ }
  const times=[]
  let last
  for(let f=0;f<shot.duration*24;f++){

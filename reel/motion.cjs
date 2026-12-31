@@ -24,7 +24,7 @@ function moveAt(shot,t){
  if(list?.length){
   const move=list.find(m=>t>=m.at&&t<m.at+m.duration)
   if(move)return {...move,phase:clamp((t-move.at)/move.duration,0,1)}
-  return {action:'standoff',phase:0}
+  return {action:shot.action==='standoff'||shot.contacts?.length||attacks.includes(shot.action)?'standoff':'idle',phase:0}
  }
  const action=shot.action
  return {action,phase:clamp(t/shot.duration,0,1)}
@@ -76,9 +76,18 @@ function staging(shot,t,count){
   const x=base+Math.round(travel*256)/256+(hit&&i===attacker?side*near*approach:hit&&i===victim?-side*strike*8:0)
   const key=routed&&track.keys.find(k=>k.at===(move.at??0))
   if(key)travel=x-key.from
-  return {...state(shot,move,t,i),x,travel,y:500,side:key?Math.sign(key.to-key.from)||side:moving&&!move.actor?1:side,action,phase:p,strike:i===attacker?strike:0,hit:action==='knockback'?Math.sin(Math.PI*p):i===victim&&p>=.48&&p<.75?strike:0}
+  return {...state(shot,move,t,i),gait:key?require("./gait.cjs").sample(key,x):null,x,travel,y:500,side:key?Math.sign(key.to-key.from)||side:moving&&!move.actor?1:side,action,phase:p,strike:i===attacker?strike:0,hit:action==='knockback'?Math.sin(Math.PI*p):i===victim&&p>=.48&&p<.75?strike:0}
  })
- if(hit&&move.actor&&move.target)return require('./contact.cjs').animate(shot,move,people)
+ if(hit&&move.actor&&move.target){
+  require('./contact.cjs').animate(shot,move,people)
+  // Sample the same planted steps in reverse on withdrawal. Grip and
+  // airborne poses keep their own constraints.
+  if(!['grab','throw','airkick'].includes(move.action)&&move.origin!=null){
+   const a=people[attacker]
+   const end=move.opponent-a.side*(move.action==='kick'?67:72)
+   a.gait=require('./gait.cjs').sample({from:move.origin,to:end,stride:'long'},a.x)
+  }
+ }
  return people
 }
 function expressionAt(shot,id,t,fallback){

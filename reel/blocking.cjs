@@ -40,7 +40,7 @@ function compile(shot,prev){
   const dist={walk:32,run:50,sprint:74,dash:62}[m.action]
   const to=m.toX??Math.max(left,Math.min(right,track.end+sign*dist))
   if(to<left||to>right)throw new (require('./plan.cjs').InputError)('Destination crosses another actor or leaves less than 52 units.')
-  track.keys.push({at:m.at,duration:m.duration,to,from:track.end})
+  track.keys.push({at:m.at,duration:m.duration,to,from:track.end,stride:m.stride})
   track.end=to
  }
  if(!shot.moves)for(const track of marks){

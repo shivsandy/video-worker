@@ -72,3 +72,7 @@ Use a setting line followed by separate speaker lines for exact dialogue. Parent
     Jules: I was waiting for you to come home.
 
 Unlabelled script text supplies setting and timing. Use scene JSON for precise blocking. Unstructured prompts are interpreted with English rules and may require editing. Speaker tags are styled separately in the video and kept plain in SRT. Scene captions set to false suppress both. The v8 cache distinguishes establishing shots and time-dependent orbital diagrams. Old cache versions remain eligible for expiry. Queued and rendering jobs are protected during expiry sweeps, and completed media is protected until the job expiry time.
+
+## Movement and transitions
+
+For walk, run, sprint or dash moves, set optional `stride` to `short`, `regular` (default) or `long`. The route and duration stay fixed. Shorter steps increase cadence. For example, use `{"actor":"lea","action":"walk","at":0,"duration":3,"toX":108,"stride":"short"}`. Keep travel distances realistic for the time available. Foot support uses distance along the route. Landing sounds use the same timing curve. Moves in non-combat idle scenes return to rest. Grounded attacks step back from contact. Jump anticipation and landing are included inside the move duration. Hand and head gestures ease around speech without shifting lip timing. This is a procedural 2D rig. Custom keyframes can override planted feet. Use a rigged character instead of a flat strip for limb animation. New renders use the v9 frame cache.

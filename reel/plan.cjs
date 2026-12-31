@@ -140,8 +140,9 @@ function plan(story,art={}){
      if(attacks.includes(m.action))check(m.target!=null,label+'attack requires target.')
      check(m.defense==null||attacks.includes(m.action)&&(['block','dodge'].includes(m.defense)||m.defense==='counter'&&m.duration>=1),label+'invalid defense.')
      check(m.toX==null||require('./blocking.cjs').travel.includes(m.action)&&Number.isFinite(m.toX)&&m.toX>=46&&m.toX<=314,label+'invalid travel destination.')
+     check(m.stride==null||require('./blocking.cjs').travel.includes(m.action)&&['short','regular','long'].includes(m.stride),label+'invalid travel stride.')
      end=m.at+m.duration
-     return {...(m.toX==null?{}:{toX:m.toX}),at:m.at,duration:m.duration,defense:m.defense,actor:m.actor,target:m.target,action:m.action}
+     return {...(m.stride?{stride:m.stride}:{}),...(m.toX==null?{}:{toX:m.toX}),at:m.at,duration:m.duration,defense:m.defense,actor:m.actor,target:m.target,action:m.action}
     })
    }
    if(s.expressions!=null){
