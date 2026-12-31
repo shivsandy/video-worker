@@ -6,6 +6,7 @@ const {actions:proceduralActions,attacks}=require('./motion.cjs')
 const {voices,assign}=require('./voices.cjs')
 const validVoice=v=>voices.includes(v)||v==='en-US-DavisNeural'
 const emotions=['neutral','happy','sad','angry','fear','surprised','confused','determined','exhausted']
+/** @type {Array<[RegExp,string]>} */
 const locations=[
  [/taj mahal|agra/i,'taj'],[/castle|fortress|bridge|citadel/i,'castle'],[/cave|lava|volcan/i,'cave'],
  [/forest|woodland|woods|jungle/i,'forest'],[/snow|ice|winter/i,'snow'],[/ocean|beach|sea\b|shore/i,'beach'],
@@ -52,7 +53,7 @@ function plan(story,art={}){
    check(ch&&typeof ch.id==='string'&&/^[a-z0-9_-]{1,32}$/.test(ch.id)&&!ids.has(ch.id),'Character IDs must be unique slugs.')
    ids.add(ch.id)
    check(ch.style==null||['balanced','power','swift'].includes(ch.style),'Invalid combat style.')
-   check(ch.spriteMode==null||ch.sprite&&['strip','rig'].includes(ch.spriteMode),'Sprite mode requires a sprite strip.')
+   check(ch.spriteMode==null||ch.sprite&&['strip','rig','layered'].includes(ch.spriteMode),'Sprite mode requires a sprite strip.')
    check(ch.ability==null||['shockwave','flame','electric'].includes(ch.ability),'Invalid finisher ability.')
    if(ch.sprite!=null)check(require('./visual.cjs').valid(ch.sprite),'Use a 256 by 128 PNG sprite strip up to 48 KiB.')
    check(ch.accessory==null||accessories.includes(ch.accessory),'Invalid accessory.')
@@ -138,8 +139,9 @@ function plan(story,art={}){
      check(m.target==null||ids.includes(m.target)&&m.target!==m.actor,label+'invalid move target.')
      if(attacks.includes(m.action))check(m.target!=null,label+'attack requires target.')
      check(m.defense==null||attacks.includes(m.action)&&(['block','dodge'].includes(m.defense)||m.defense==='counter'&&m.duration>=1),label+'invalid defense.')
+     check(m.toX==null||require('./blocking.cjs').travel.includes(m.action)&&Number.isFinite(m.toX)&&m.toX>=46&&m.toX<=314,label+'invalid travel destination.')
      end=m.at+m.duration
-     return {at:m.at,duration:m.duration,defense:m.defense,actor:m.actor,target:m.target,action:m.action}
+     return {...(m.toX==null?{}:{toX:m.toX}),at:m.at,duration:m.duration,defense:m.defense,actor:m.actor,target:m.target,action:m.action}
     })
    }
    if(s.expressions!=null){

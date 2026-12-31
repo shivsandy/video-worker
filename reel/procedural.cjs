@@ -1,5 +1,6 @@
 // Deterministic layered pixel scene at the native artwork resolution.
 const physics=require('./physics.cjs')
+const reference=require('./reference.cjs')
 const acting=require('./acting.cjs')
 const visual=require('./visual.cjs')
 const {grip,stride,decorate}=require('./stage.cjs')
@@ -65,7 +66,8 @@ function person(b,p,ch,t,shot,index){
  const stable=hash(ch.id||String(index)),fallback=stable%2?0x324f78:0x883e54,skin=ch.skin?parseInt(ch.skin.slice(1),16):0xe2aa89,cloth=ch.outfit?parseInt(ch.outfit.slice(1),16):fallback,hair=ch.hair?parseInt(ch.hair.slice(1),16):0x161d2d,eyes=ch.eyes?parseInt(ch.eyes.slice(1),16):0xedd6b5
  const profile=shot.view==='left'||shot.view==='right',dir=shot.view==='left'?-1:1
  const task=shot.interaction?.actor===ch.id?shot.interaction:null
- const width=(profile?.72:1)*({slim:18,athletic:24,stocky:29}[ch.build]||22)
+ const fighting=!!p.pin||p.action==='standoff'||p.action==='block'
+ const width=(profile?.72:fighting?.85:1)*({slim:18,athletic:24,stocky:29}[ch.build]||22)
  const walk=['walk','run','dash','sprint'].includes(p.action)||Math.abs(p.travel||0)>.1&&p.strike<.25,cycle=(p.travel||0)*Math.PI/20,step=walk?Math.sin(cycle):0
  const x=p.x-(p.hit||0)*p.side*10
  const cue=shot.dialogue?.find(d=>t>=d.at&&t<d.at+d.duration)
@@ -80,31 +82,37 @@ function person(b,p,ch,t,shot,index){
  const breath=Math.sin(t*3+stable%4)*1.5+(p.load||0)*8
  const damage=(shot.wear?.[ch.id]||0)+(shot.contacts||[]).filter(e=>e.at<=t&&!e.blocked&&e.target===ch.id).length
  const hip=[x,y-54+Math.abs(step)*3+pose.drop],shoulder=[x+pose.lean+(p.tilt||0)+p.side*(p.strike*13-(p.load||0)*7+(p.action==='dodge'?-12*p.blend:0)),hip[1]-48+breath+pose.slump*6+pose.fall*16]
- const head=[shoulder[0]+(emotion==='confused'?4:0)+p.side*(pose.turn-1)*4+(listening?p.gaze*1.5:0),shoulder[1]-24+nod]
+ const head=[shoulder[0]+(fighting?p.side*4:0)+(emotion==='confused'?4:0)+p.side*(pose.turn-1)*4+(listening?p.gaze*1.5:0),shoulder[1]-24+nod]
  const shadow=shot.lighting==='fire'?Math.sin(t*6)*9:shot.lighting==='day'?-15:8
  ellipse(b,p.x+shadow,503,31+jump*.12,6,0x242633)
- if(ch.sprite)return visual.sprite(b,ch,p,t,rect)
+ const artwork=ch.sprite&&ch.spriteMode==='layered'?reference.layers(ch):null
+ if(ch.sprite&&!artwork)return visual.sprite(b,ch,{...p,y},t,rect)
  acting.fabric(b,ch,shoulder,head,p.side,pose.wind,cloth,hair,shade,poly,segment)
  const custom=shot.keyframes?.filter(k=>k.actor===ch.id)
  const angles=custom?.length?interpolate(custom,t):null
  const weight=angles?smooth(Math.min(t-custom[0].time+.15,custom.at(-1).time-t+.15)/.15):0
  const chain=(root,target,l1,l2,bend,c,w,idx)=>{
+  const pin=p.pin&&bend===p.side&&p.pin.leg===(idx>=4)?p.pin:null
+  if(pin)target=target.map((value,i)=>value+(pin.point[i]-value)*pin.weight)
+  const influence=weight*(1-(pin?.weight||0))
   let [mid,end]=ik(root,target,l1,l2,bend)
-  if(weight){
-   const a=angles[idx],d=angles[idx+1]
-   const blend=(from,to)=>from.map((v,i)=>v+(to[i]-v)*weight)
-   const joint=[root[0]+Math.sin(a)*l1,root[1]+Math.cos(a)*l1]
-   mid=blend(mid,joint)
-   end=blend(end,[joint[0]+Math.sin(a+d)*l2,joint[1]+Math.cos(a+d)*l2])
+  if(influence){
+   // Blend angularly on the shortest arc. Cartesian interpolation
+   // shortens the bones at intermediate keyframes.
+   const blend=(from,to)=>from+Math.atan2(Math.sin(to-from),Math.cos(to-from))*influence
+   const a=blend(Math.atan2(mid[0]-root[0],mid[1]-root[1]),angles[idx])
+   const d=blend(Math.atan2(end[0]-mid[0],end[1]-mid[1]),angles[idx]+angles[idx+1])
+   mid=[root[0]+Math.sin(a)*l1,root[1]+Math.cos(a)*l1]
+   end=[mid[0]+Math.sin(d)*l2,mid[1]+Math.cos(d)*l2]
   }
   segment(b,root,mid,w+4,shade(c,-45));segment(b,mid,end,w+3,shade(c,-45));segment(b,root,mid,w,c);segment(b,mid,end,w,shade(c,-13))
   return end
  }
  for(let i of [-1,1]){
-  const root=[hip[0]+i*9,hip[1]],lift=walk?Math.max(0,step*i)*14:0
+  const root=[hip[0]+i*9,hip[1]]
   const kick=p.action==='kick'&&i===p.side?p.strike:0
   const [dx,dy]=walk?stride(p.travel||0,i):[0,0]
-  const foot=[root[0]+dx+p.side*(kick*58+pose.seat*27-pose.fall*24),y-dy*(1+pose.rush*.45)-kick*74]
+  const foot=[root[0]+dx+(fighting&&!walk?i*8*(1-kick):0)+p.side*(kick*58+pose.seat*27-pose.fall*24),y-dy*(1+pose.rush*.45)-kick*74]
   const end=chain(root,foot,29,29,i,shade(cloth,-32),12,i===-1?4:6)
   rect(b,end[0]-7,end[1]-3,19,7,0x202432);rect(b,end[0]-7,end[1]+3,19,2,0x777987)
  }
@@ -121,6 +129,7 @@ function person(b,p,ch,t,shot,index){
  rect(b,x-4,hip[1]-4,8,6,0xdcb56e)
  rect(b,x-2,hip[1]-3,4,3,outline)
  for(let j=0;j<4;j++)rect(b,x-9,hip[1]-37+j*8,3,3,accent)
+ if(artwork)reference.paint(b,artwork.chest,[shoulder[0],shoulder[1]+5],[x,hip[1]-6],32,p.side,rect)
  if(ch.accessory==='apron'||ch.accessory==='vest'){
   const c=ch.accessory==='apron'?0xd3ac74:0x433248
   rect(b,x-13,hip[1]-39,26,42,c);rect(b,x-9,hip[1]-18,18,11,shade(c,-35))
@@ -132,20 +141,25 @@ function person(b,p,ch,t,shot,index){
  }
  for(let i of [-1,1]){
   const root=[shoulder[0]+i*width,shoulder[1]+3]
-  const gesture=talking?Math.sin(t*4+i)*10:p.action==='transform'?Math.sin(t*3)*12:0
+  const gesture=talking?Math.sin(t*4+i+stable%5)*10:p.action==='transform'?Math.sin(t*3)*12:0
   const active=i===p.side&&p.action!=='kick'
   const guard=['block','standoff','clash','punch','finisher','kick','throw','grab'].includes(p.action)
   const target=[root[0]+i*(guard?8:5)+p.side*(active?p.strike*55:0)+gesture,root[1]+(p.action==='transform'?-23:guard?4:39)-(active?p.strike*4:0)+(walk?i*step*9:0)]
   if((talking||pose.gesture)&&!guard&&i===p.side){target[1]-=(pose.gesture||1)*(25+12*Math.sin(t*3+stable));target[0]+=p.side*18*(pose.gesture||1)}
   if(walk&&!guard)target[0]-=i*step*(12+pose.rush*10)
   if(p.action==='fly')target[1]-=68*Math.sin(Math.PI*p.phase)
+  if(fighting&&guard&&p.action!=='block'){
+   const rear=i!==p.side
+   target[0]+=(rear?p.side*19:p.side*6)*(1-p.strike)
+   target[1]-=(rear?17:10)*(1-p.strike)
+  }
   if(p.action==='block'){target[1]-=22;target[0]=x+p.side*28+i*5}
   if(shot.moves&&p.action!=='standoff'){
    const guardX=root[0]+i*8,guardY=root[1]+4
    target[0]=guardX+(target[0]-guardX)*p.blend
    target[1]=guardY+(target[1]-guardY)*p.blend
   }
-  if(walk&&!talking)target[0]-=step*i*17
+  if(walk&&guard&&!talking)target[0]-=step*i*10
   if(task&&i===dir){
    const [gx,gy]=grip(task.kind,t,shot.duration)
    target[0]=x+dir*gx;target[1]=root[1]+gy
@@ -176,6 +190,7 @@ function person(b,p,ch,t,shot,index){
  const style=ch.hairstyle||'spiky'
  if(style==='spiky')for(let i=0;i<5;i++)poly(b,[[head[0]-19+i*8,head[1]-13],[head[0]-17+i*8,head[1]-28-(i%2)*5],[head[0]-7+i*8,head[1]-13]],hair)
  if(style==='long'){rect(b,head[0]-19,head[1]-10,6,32,hair);rect(b,head[0]+13,head[1]-10,6,32,hair)}
+ if(artwork)reference.paint(b,artwork.crown,[head[0],head[1]-26],[head[0],head[1]-10],16,p.side,rect)
  if(ch.accessory==='cap'){
   rect(b,head[0]-20,head[1]-26,40,13,0x315977);rect(b,head[0]-19+dir*6,head[1]-15,40,5,0x6295ac)
  }
@@ -191,7 +206,7 @@ function person(b,p,ch,t,shot,index){
  for(let i of [-1,1]){
   if(profile&&i!==dir)continue
   if(Math.abs(pose.turn)<.45&&i!==p.side)continue
-  const ex=head[0]+i*7+4*p.side*Math.sin(Math.acos(pose.turn))
+  const ex=head[0]+(fighting?p.side*3:0)+i*7+4*p.side*Math.sin(Math.acos(pose.turn))
   rect(b,ex-4,head[1]-6,8,blink?1:emotion==='fear'||emotion==='surprised'?6:4,0x312c36)
   if(!blink)rect(b,ex-1+p.gaze,head[1]-5,3,3,p.action==='transform'?0xff544b:eyes)
   const brow=head[1]-10+(emotion==='confused'?i*3:emotion==='exhausted'?3:0)

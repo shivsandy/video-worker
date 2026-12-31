@@ -42,7 +42,7 @@ function state(shot,move,t,i){
  const id=shot.cast?.[i]?.id
  const elapsed=t-(move.at||0),duration=move.duration||shot.duration
  const blend=smooth(Math.min(elapsed,duration-elapsed)/Math.min(.18,duration*.28))
- let seated=false
+ let seated=shot.marks?.[i]?.seated||false
  for(const prior of shot.moves||[]){
   if(prior.at+prior.duration>t)break
   if(prior.actor!==id)continue
@@ -57,19 +57,26 @@ function staging(shot,t,count){
  const near=hit?Math.sin(Math.PI*p):0
  const attacker=move.actor?shot.cast?.findIndex(c=>c.id===move.actor):0
  const victim=move.target?shot.cast?.findIndex(c=>c.id===move.target):1
- const baseAt=i=>count===1?180:count===2?112+i*136:60+i*240/(count-1)
+ const lookup=shot.marks&&require('./blocking.cjs').position
+ const positions=shot.marks?.map(track=>lookup(track,t))
+ const baseAt=i=>positions?.[i]!=null?positions[i]:count===1?180:count===2?112+i*136:60+i*240/(count-1)
  const approach=hit&&victim>=0&&victim<count?Math.max(0,Math.abs(baseAt(victim)-baseAt(attacker))-70):0
  const people=Array.from({length:count},(_,i)=>{
   const direction=victim<0||attacker<victim?1:-1
-  const side=i===attacker?direction:i===victim?-direction:i%2?-1:1
+  const side=count===2?Math.sign(baseAt(1-i)-baseAt(i)):i===attacker?direction:i===victim?-direction:i%2?-1:1
   const base=baseAt(i)
   const moving=['walk','run','dash','sprint'].includes(move.action)
   const passive=move.action==='gesture'&&!move.actor&&i!==Math.max(0,shot.cast?.findIndex(c=>c.id===shot.speaker)??0)
   const action=passive?'idle':hit?(i===attacker?move.action:i===victim?(p<.49?'block':'dodge'):'idle'):move.actor&&i!==attacker?'idle':move.action
   // Group travel leaves safe margins; scripted attacks close the actual actor-target gap.
-  const travel=action==='knockback'?-side*34*Math.sin(Math.PI*p):moving&&!move.actor?lerp(-1,1,smooth(t/shot.duration))*(count===1?110:count===2?66:24):moving&&i===attacker?side*Math.sin(Math.PI*p)*28:0
+  let travel=action==='knockback'?-side*34*Math.sin(Math.PI*p):moving&&!move.actor?lerp(-1,1,smooth(t/shot.duration))*(count===1?110:count===2?66:24):moving&&i===attacker?side*Math.sin(Math.PI*p)*28:0
+  const track=shot.marks?.[i]
+  const routed=track&&moving&&(!move.actor||i===attacker)
+  if(routed)travel=0
   const x=base+Math.round(travel*256)/256+(hit&&i===attacker?side*near*approach:hit&&i===victim?-side*strike*8:0)
-  return {...state(shot,move,t,i),x,travel,y:500,side:moving&&!move.actor?1:side,action,phase:p,strike:i===attacker?strike:0,hit:action==='knockback'?Math.sin(Math.PI*p):i===victim&&p>=.48&&p<.75?strike:0}
+  const key=routed&&track.keys.find(k=>k.at===(move.at??0))
+  if(key)travel=x-key.from
+  return {...state(shot,move,t,i),x,travel,y:500,side:key?Math.sign(key.to-key.from)||side:moving&&!move.actor?1:side,action,phase:p,strike:i===attacker?strike:0,hit:action==='knockback'?Math.sin(Math.PI*p):i===victim&&p>=.48&&p<.75?strike:0}
  })
  if(hit&&move.actor&&move.target)return require('./contact.cjs').animate(shot,move,people)
  return people
