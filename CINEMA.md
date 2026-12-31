@@ -9,6 +9,30 @@ Download the storyboard in Studio. In the worker checkout with Node 22, run:
     npm ci
     node tools/local-export.cjs story.json output
 
-Use a new or empty directory. The command accepts a storyboard or a JSON prompt such as {"prompt":"Friends talking in a rainy city","duration":90,"quality":"standard"}. It writes reel.mp4 and captions.srt using bundled offline voices. External artwork referenced only by a cloud ID must be replaced with bundled art. Embedded sprite strips work offline.
+Use a new or empty directory. The command accepts a storyboard or a JSON prompt such as {"prompt":"Friends talking in a rainy city","duration":90,"quality":"standard"}. It writes reel.mp4 and captions.srt using the configured local model. External artwork referenced only by a cloud ID must be replaced with bundled art. Embedded sprite strips work offline.
 
-For optional local Piper, set PIPER_BIN to a trusted Piper CLI executable supporting --model and --output_file - for WAV on stdout. Set PIPER_MODEL to a local ONNX path with its matching .onnx.json file. Use PIPER_MODEL_GUY, PIPER_MODEL_ARIA, PIPER_MODEL_JENNY and PIPER_MODEL_CHRISTOPHER to assign distinct models. A single shared model gives all speakers the same voice. Obtain models separately under their licenses. Missing models or failed synthesis fall back to bundled speech. The hosted worker ignores these Piper settings.
+For optional local Piper, set PIPER_BIN to a trusted Piper CLI executable supporting --model and --output-file - for WAV on stdout. Set PIPER_MODEL to a local ONNX path with its matching .onnx.json file. Use PIPER_MODEL_GUY, PIPER_MODEL_ARIA, PIPER_MODEL_JENNY and PIPER_MODEL_CHRISTOPHER to assign distinct models. Use one distinct model per voice. A shared model for multiple voices is rejected. Obtain models separately under their licenses. Missing models or failed synthesis stop the export. The hosted worker ignores these Piper settings.
+
+## Neural CPU export
+
+The production Node worker uses Edge neural speech with its existing private speech cache. It does not download models. A line that fails synthesis stops the render with a retryable error. Use retry_pixel_reel to reuse previously completed speech. An explicit REEL_ALLOW_BASIC_VOICE=1 is for synthetic CI fixtures only.
+
+For local Kokoro, use Python 3.12 in a virtual environment. Install the dependencies below and save the quantized ONNX graph and four matching float32 voice files from [the ONNX model repository](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX). Review model and voice licenses before publishing.
+
+    python -m pip install kokoro-onnx==0.7.0 onnxruntime==1.32.0
+    export KOKORO_DIR="$HOME/models/reel-kokoro"
+    mkdir -p "$KOKORO_DIR"
+    base=https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main
+    for file in onnx/model_quantized.onnx voices/am_michael.bin voices/am_fenrir.bin voices/af_heart.bin voices/af_bella.bin
+    do
+      curl -fL "$base/$file" -o "$KOKORO_DIR/${file##*/}"
+    done
+    node tools/local-export.cjs story.json output
+
+REEL_PYTHON selects a Python executable. One session loads the voice bank per render, with Christopher mapped to Michael, Guy to Fenrir, Aria to Heart and Jenny to Bella. Kokoro runs first, then configured Piper can retry the entire film if Kokoro fails. Models and generated WAVs stay outside the repo. Use separate output directories. The command also writes audio.json. Do not use private scripts with the public GitHub Actions export.
+
+## Delivery and validation
+
+An optional delivery cue on a scene or dialogue line controls dynamics and pacing without pitch shifts. It is a direction, not native emotional synthesis. The directed mix uses 48 kHz stereo, 160 kbps AAC and a shared clock for SRT and mouth motion. Where word boundaries are missing, timing is estimated from speech activity. PCM checks reject missing speech, silence, non-finite or clipped output, overlapping caption timings and incorrect duration. Repetition, changing voices, low activity, missed impact triggers and music balance are diagnostics. They are not speech recognition or perceptual quality scores.
+
+Run node --test test/*.test.cjs and node tools/qa-matrix.cjs to exercise the network-free fixtures. Run node tools/benchmark.cjs preview for a speech-free encoding baseline. ffprobe validates audio and video metadata in the matrix. Manual listening remains necessary for pronunciation and acting.
