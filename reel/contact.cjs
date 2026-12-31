@@ -25,7 +25,7 @@ function pose(m,p,cast){
  return {a,b,x,target,side,rise,strike,tip,load,style}
 }
 function resolve(m,cast){
- if(!attacks.includes(m.action))return null
+ if(!attacks.includes(m.action)||m.defense==='dodge')return null
  const block=m.defense==='block'
  // Active frames start at extension. Sweep the end effector over the hold.
  for(let i=0;i<=8;i++){
@@ -40,27 +40,43 @@ function resolve(m,cast){
  return null
 }
 function prepare(shots){
- const damage={},broken=new Set()
+ const damage=Object.create(null),broken=new Set(),destroyed=new Set()
  for(const shot of shots){
+  require('./choreography.cjs').compile(shot)
   shot.wear={...damage};shot.ruins=broken.has(shot.location)
+  for(const [i,prop] of (shot.props||[]).entries()){
+   prop.x??=180+(i-(shot.props.length-1)/2)*42
+   prop.y??=['kitchen','bakery'].includes(shot.location)?443:540
+   if(destroyed.has(JSON.stringify([shot.location,prop.id,prop.x,prop.y])))prop.brokenAt=0
+  }
   shot.contacts=[]
   for(const m of shot.moves||[]){
    const event=resolve(m,shot.cast)
    if(!event)continue
+   if(m.action==='finisher')event.ability=shot.cast.find(c=>c.id===m.actor).ability
    m.contact=event;shot.contacts.push(event)
    if(!event.blocked)damage[m.target]=Math.min(3,(damage[m.target]||0)+1)
-   if(event.breaks)broken.add(shot.location)
+   if(event.breaks){
+    broken.add(shot.location)
+    for(const prop of shot.props||[]){
+     if(prop.brokenAt!=null||Math.abs(prop.x-event.point[0])>60||Math.abs(prop.y-500)>48)continue
+     prop.brokenAt=event.at
+     destroyed.add(JSON.stringify([shot.location,prop.id,prop.x,prop.y]))
+    }
+   }
   }
  }
 }
 function animate(shot,m,people){
- const p=m.phase,v=pose(m,p,shot.cast),a=people[v.a],b=people[v.b],e=m.contact
+ const e=m.contact,hold=e?Math.min(.09,(e.blocked?.035:.065)/m.duration):0
+ const p=e&&m.phase>e.phase?e.phase+Math.max(0,m.phase-e.phase-hold)*(.5/(.5-hold)):m.phase
+ const v=pose(m,p,shot.cast),a=people[v.a],b=people[v.b]
  const dt=p-(e?.phase??.5),reaction=dt<0?0:smooth(dt/.15)*(1-smooth((dt-.19)/.31))
- Object.assign(a,{x:v.x,y:500-v.rise,action:leg(m)?'kick':m.action,strike:v.strike,load:v.load,side:v.side})
+ Object.assign(a,{x:v.x,travel:v.x-base(v.a,shot.cast.length),y:500-v.rise,action:leg(m)?'kick':m.action,strike:v.strike,load:v.load,side:v.side})
  Object.assign(b,{x:v.target+v.side*reaction*(e?.force||0),action:m.defense||'idle',hit:e&&!e.blocked?reaction:0,side:-v.side})
  if(e&&!e.blocked&&grip(m)){
   if(m.action==='throw'){
-   const arc=Math.sin(Math.PI*clamp(dt/.34,0,1))
+   const u=clamp(dt/.34,0,1),arc=4*u*(1-u)
    b.y-=80*arc;b.tilt=v.side*arc*33
   }else{b.y-=14*reaction;b.tilt=-v.side*12*reaction}
  }

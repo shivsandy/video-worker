@@ -91,15 +91,7 @@ function compile(input,locations,warnings){
   if(attack){
    shot.camera='duel'
    const endFight=end>=5
-   const first=cast[0].style==='swift'?'kick':'punch'
-   const actions=endFight?['grab','throw',genre==='anime'?'airkick':'kick','finisher']:[first,'kick','punch',genre==='anime'?'airkick':'clash']
-   const step=duration/4
-   shot.moves=actions.map((action,j)=>{
-    const reverse=endFight?j>1:j%2===1
-    const m={actor:reverse?b:a,target:reverse?a:b,action,at:j*step,duration:step}
-    if(!endFight&&j<2)m.defense=j?'dodge':'block'
-    return m
-   })
+   shot.moves=require('./choreography.cjs').exchange(cast,duration,endFight,genre==='anime')
   }
   let lines=beats.slice(start,end)
   if(lines.reduce((n,[text])=>n+Math.max(2,Math.ceil(text.split(' ').length/2)),0)>duration){

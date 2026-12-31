@@ -12,7 +12,7 @@ const decoded=new WeakMap()
 function sprite(b,ch,p,t,rect){
  if(!decoded.has(ch))decoded.set(ch,PNG.sync.read(Buffer.from(ch.sprite,'base64')).data)
  const data=decoded.get(ch)
- const frame=p.hit>.1?3:p.strike>.1||p.action==='block'?2:['walk','run','dash'].includes(p.action)?Math.floor(Math.abs(p.travel)/10)%2:0
+ const frame=p.hit>.1?3:p.strike>.1||p.action==='block'?2:['walk','run','dash','sprint'].includes(p.action)?Math.floor(Math.abs(p.travel)/10)%2:0
  for(let y=0;y<128;y++)for(let x=0;x<64;x++){
   const idx=(y*256+64*frame+x)*4
   if(data[idx+3]<100)continue
@@ -40,10 +40,6 @@ function ruin(b,shot,t,rect,line){
   const x=177+j*5*(j%2?1:-1)
   line(b,[x,500+j*4],[x+(j%3-1)*22,507+j*4],3,0x252538)
   rect(b,x,506+j*4,9,4,0x828293)
-  if(e&&t-e.at<.65){
-   const u=(t-e.at)/.65
-   rect(b,e.point[0]+(j-6)*21*u,460-95*Math.sin(u*Math.PI)+j*4,6,6,0xd1ad91)
-  }
  }
 }
 function wet(b,t,scale,w){

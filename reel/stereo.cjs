@@ -17,11 +17,14 @@ function checkLine(speech,line,report){
 }
 function events(shot){
  const cues=[]
- for(const m of shot.moves||[]){
+ for(const m of shot.moves||[shot]){
+  if(['land','fall','jump','fly'].includes(m.action))cues.push([(m.at||0)+m.duration*(m.action==='land'?.45:.96),'land'])
+  if(!shot.moves)continue
   if(['kick','punch','airkick','throw','dash','finisher'].includes(m.action)){
    cues.push([m.at+.27*m.duration,'cloth'])
    if(m.contact?.breaks)cues.push([m.contact.at+.06,'debris'])
-   if(['throw','airkick'].includes(m.action))cues.push([m.at+m.duration*.84,'land'])
+   if(m.action==='throw'&&m.contact&&!m.contact.blocked)cues.push([m.at+m.duration*.84,'land'])
+   if(m.action==='airkick')cues.push([m.at+m.duration,'land'])
   }
  }
  for(const d of shot.dialogue||[])if(d.at>=.2)cues.push([d.at-.16,'breath'])

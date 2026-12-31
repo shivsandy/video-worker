@@ -1,4 +1,6 @@
 // Deterministic layered pixel scene at the native artwork resolution.
+const physics=require('./physics.cjs')
+const acting=require('./acting.cjs')
 const visual=require('./visual.cjs')
 const {grip,stride,decorate}=require('./stage.cjs')
 const W=360,H=640
@@ -64,22 +66,25 @@ function person(b,p,ch,t,shot,index){
  const profile=shot.view==='left'||shot.view==='right',dir=shot.view==='left'?-1:1
  const task=shot.interaction?.actor===ch.id?shot.interaction:null
  const width=(profile?.72:1)*({slim:18,athletic:24,stocky:29}[ch.build]||22)
- const walk=['walk','run','dash'].includes(p.action),cycle=(p.travel||0)*Math.PI/20,step=walk?Math.sin(cycle):0
- const jump=p.action==='jump'?55*Math.sin(Math.PI*p.phase):0,fall=p.action==='fall'?p.phase*55:0
- const x=p.x-(p.hit||0)*p.side*10,y=p.y-jump
+ const walk=['walk','run','dash','sprint'].includes(p.action)||Math.abs(p.travel||0)>.1&&p.strike<.25,cycle=(p.travel||0)*Math.PI/20,step=walk?Math.sin(cycle):0
+ const x=p.x-(p.hit||0)*p.side*10
  const cue=shot.dialogue?.find(d=>t>=d.at&&t<d.at+d.duration)
  const mouth=shot.visemes?.[Math.min(shot.visemes.length-1,Math.round(t*24))]
  const speaking=mouth&&(mouth.speaker?mouth.speaker===ch.id:index===0)
  const talking=mouth?speaking&&mouth.active:cue?cue.speaker===ch.id:shot.speaker?shot.speaker===ch.id:p.action==='talk'&&index===0
  const listening=mouth?.active&&!speaking
+ const emotion=speaking&&mouth.active&&mouth.face&&mouth.face!=='neutral'?mouth.face:expressionAt(shot,ch.id,t,p.hit?'fear':['punch','kick','clash','finisher','transform'].includes(p.action)?'angry':'neutral')
+ const pose=acting.body(p,t,stable,emotion)
+ const jump=pose.rise,y=p.y-jump
  const nod=listening?Math.sin(t*4+stable)*1.7:talking?Math.sin(t*6)*1.2:0
  const breath=Math.sin(t*3+stable%4)*1.5+(p.load||0)*8
  const damage=(shot.wear?.[ch.id]||0)+(shot.contacts||[]).filter(e=>e.at<=t&&!e.blocked&&e.target===ch.id).length
- const hip=[x,y-54+Math.abs(step)*3+fall],shoulder=[x+(p.tilt||0)+p.side*(p.strike*13-(p.load||0)*7+(p.action==='dodge'?-12:0)),hip[1]-48+breath]
- const head=[shoulder[0]+(listening?p.gaze*1.5:0),shoulder[1]-24+nod]
+ const hip=[x,y-54+Math.abs(step)*3+pose.drop],shoulder=[x+pose.lean+(p.tilt||0)+p.side*(p.strike*13-(p.load||0)*7+(p.action==='dodge'?-12*p.blend:0)),hip[1]-48+breath+pose.slump*6+pose.fall*16]
+ const head=[shoulder[0]+(emotion==='confused'?4:0)+p.side*(pose.turn-1)*4+(listening?p.gaze*1.5:0),shoulder[1]-24+nod]
  const shadow=shot.lighting==='fire'?Math.sin(t*6)*9:shot.lighting==='day'?-15:8
  ellipse(b,p.x+shadow,503,31+jump*.12,6,0x242633)
  if(ch.sprite)return visual.sprite(b,ch,p,t,rect)
+ acting.fabric(b,ch,shoulder,head,p.side,pose.wind,cloth,hair,shade,poly,segment)
  const custom=shot.keyframes?.filter(k=>k.actor===ch.id)
  const angles=custom?.length?interpolate(custom,t):null
  const weight=angles?smooth(Math.min(t-custom[0].time+.15,custom.at(-1).time-t+.15)/.15):0
@@ -99,7 +104,7 @@ function person(b,p,ch,t,shot,index){
   const root=[hip[0]+i*9,hip[1]],lift=walk?Math.max(0,step*i)*14:0
   const kick=p.action==='kick'&&i===p.side?p.strike:0
   const [dx,dy]=walk?stride(p.travel||0,i):[0,0]
-  const foot=[root[0]+dx+p.side*kick*58,y-dy-kick*74]
+  const foot=[root[0]+dx+p.side*(kick*58+pose.seat*27-pose.fall*24),y-dy*(1+pose.rush*.45)-kick*74]
   const end=chain(root,foot,29,29,i,shade(cloth,-32),12,i===-1?4:6)
   rect(b,end[0]-7,end[1]-3,19,7,0x202432);rect(b,end[0]-7,end[1]+3,19,2,0x777987)
  }
@@ -131,8 +136,15 @@ function person(b,p,ch,t,shot,index){
   const active=i===p.side&&p.action!=='kick'
   const guard=['block','standoff','clash','punch','finisher','kick','throw','grab'].includes(p.action)
   const target=[root[0]+i*(guard?8:5)+p.side*(active?p.strike*55:0)+gesture,root[1]+(p.action==='transform'?-23:guard?4:39)-(active?p.strike*4:0)+(walk?i*step*9:0)]
-  if(talking&&!guard&&i===p.side){target[1]-=25+12*Math.sin(t*3);target[0]+=p.side*18}
+  if((talking||pose.gesture)&&!guard&&i===p.side){target[1]-=(pose.gesture||1)*(25+12*Math.sin(t*3+stable));target[0]+=p.side*18*(pose.gesture||1)}
+  if(walk&&!guard)target[0]-=i*step*(12+pose.rush*10)
+  if(p.action==='fly')target[1]-=68*Math.sin(Math.PI*p.phase)
   if(p.action==='block'){target[1]-=22;target[0]=x+p.side*28+i*5}
+  if(shot.moves&&p.action!=='standoff'){
+   const guardX=root[0]+i*8,guardY=root[1]+4
+   target[0]=guardX+(target[0]-guardX)*p.blend
+   target[1]=guardY+(target[1]-guardY)*p.blend
+  }
   if(walk&&!talking)target[0]-=step*i*17
   if(task&&i===dir){
    const [gx,gy]=grip(task.kind,t,shot.duration)
@@ -169,19 +181,22 @@ function person(b,p,ch,t,shot,index){
  }
  if(shot.view==='back'){ellipse(b,head[0],head[1]-3,19,22,hair);return}
  if(profile){head[0]+=dir*8;rect(b,head[0]+dir*10,head[1],5,5,skin)}
- const emotion=speaking&&mouth.active&&mouth.face&&mouth.face!=='neutral'?mouth.face:expressionAt(shot,ch.id,t,p.hit?'fear':['punch','kick','clash','finisher','transform'].includes(p.action)?'angry':'neutral')
+
  for(let j=0;j<Math.min(3,damage);j++)segment(b,[x-11+j*6,hip[1]-22],[x-4+j*6,hip[1]-31],3,0x50343c)
  for(let j=0;j<4;j++){
   const hx=head[0]-14+j*7
   segment(b,[hx,head[1]-19],[hx+3+Math.sin(t*3+j)*2,head[1]-13],3,shade(hair,28))
  }
- const blink=Math.sin((t+stable%7)*1.9)>.99
+ const blink=Math.sin((t+stable%7)*1.9)>(emotion==='exhausted'?.87:.99)
  for(let i of [-1,1]){
   if(profile&&i!==dir)continue
-  const ex=head[0]+i*7
+  if(Math.abs(pose.turn)<.45&&i!==p.side)continue
+  const ex=head[0]+i*7+4*p.side*Math.sin(Math.acos(pose.turn))
   rect(b,ex-4,head[1]-6,8,blink?1:emotion==='fear'||emotion==='surprised'?6:4,0x312c36)
   if(!blink)rect(b,ex-1+p.gaze,head[1]-5,3,3,p.action==='transform'?0xff544b:eyes)
-  segment(b,[ex-4,head[1]-10+(emotion==='angry'?i*2:0)],[ex+4,head[1]-10-(emotion==='angry'?i*2:emotion==='sad'?i*2:0)],2,hair)
+  const brow=head[1]-10+(emotion==='confused'?i*3:emotion==='exhausted'?3:0)
+  const slope=emotion==='angry'||emotion==='determined'?2*i:emotion==='sad'?-2*i:0
+  segment(b,[ex-4,brow+slope],[ex+4,brow-slope],2,hair)
  }
  const shape=speaking?mouth.shape:'closed'
  const amp=speaking?mouth.open:0
@@ -220,8 +235,9 @@ function scene(shot){
    for(let j=0;j<3;j++)rect(b,46+j*12+Math.sin(t*5+j)*2,top-15-(t*14+j*6)%18,2,4,0xffeab0)
   }
   if(shot.action!=='landscape')people.forEach((p,i)=>person(b,p,cast[i],t,shot,i))
-  if(shot.props?.length||shot.interaction)require("./assets.cjs").drawProps(b,{...shot,props:shot.props||[]},t,rect)
+  if(shot.props?.length||shot.interaction)require("./assets.cjs").drawProps(b,{...shot,props:(shot.props||[]).filter(prop=>prop.brokenAt==null||t<prop.brokenAt)},t,rect)
   if(shot.effects?.includes('rain'))visual.wet(b,t,scale,widthPx)
+  physics.effects(b,shot,t,rect,segment)
   visual.ruin(b,shot,t,rect,segment)
   const contact=shot.contacts?.find(e=>t>=e.at&&t-e.at<.2)
   const delta=shot.moves?(contact?t-contact.at:Infinity):Math.min(...hits.map(h=>Math.abs(t-h)),Infinity)
@@ -242,7 +258,7 @@ function scene(shot){
   // Foreground silhouettes travel faster than midground when panning.
   if(!room)for(let i=0;i<5;i++){const x=((i*91-pan*1.6)%W+W)%W;rect(b,x,592,6,48,shade(ground,-28));rect(b,x-9,587,24,11,shade(ground,-18))}
   const out=output||Buffer.allocUnsafe(b.length)
-  const z=shot.camera==='reverse'?1.55:shot.camera==='duel'?1.2+.18*(people.find(p=>p.strike)?.strike||0):shot.camera==='portrait'?1.85:shot.camera==='orbit'?1.32+.12*Math.sin(u*Math.PI):shot.camera==='close'?1.42:shot.camera==='push'?1+.16*u:shot.camera==='pull'?1+.16*(1-u):shot.camera==='track'?1.16:1
+  const z=shot.camera==='reverse'?1.55:shot.camera==='duel'?(people.length===2?1.48:1.15)+.12*(people.find(p=>p.strike)?.strike||0):shot.camera==='portrait'?1.85:shot.camera==='orbit'?1.32+.12*Math.sin(u*Math.PI):shot.camera==='close'?1.42:shot.camera==='push'?1+.16*u:shot.camera==='pull'?1+.16*(1-u):shot.camera==='track'?1.16:1
   const focal=shot.camera==='reverse'?clamp(focus?.x??180,120,240):shot.camera==='duel'&&people.length?people.reduce((n,p)=>n+p.x,0)/people.length:shot.camera==='orbit'?180+30*Math.sin(2*Math.PI*u):shot.camera==='track'&&people.length?people.reduce((sum,p)=>sum+p.x,0)/people.length:180,shake=delta<.12?Math.sin(t*130)*3:0
   if(z===1&&focal===180&&pan===0&&shake===0){b.copy(out);return out}
   for(let x=0;x<widthPx;x++)cols[x]=3*clamp(Math.floor((focal+pan*.35+shake)*scale+(x-180*scale)/z),0,widthPx-1)

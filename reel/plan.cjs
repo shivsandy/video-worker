@@ -5,7 +5,7 @@ const other=['walk','run','discover','landscape']
 const {actions:proceduralActions,attacks}=require('./motion.cjs')
 const {voices,assign}=require('./voices.cjs')
 const validVoice=v=>voices.includes(v)||v==='en-US-DavisNeural'
-const emotions=['neutral','happy','sad','angry','fear','surprised']
+const emotions=['neutral','happy','sad','angry','fear','surprised','confused','determined','exhausted']
 const locations=[
  [/taj mahal|agra/i,'taj'],[/castle|fortress|bridge|citadel/i,'castle'],[/cave|lava|volcan/i,'cave'],
  [/forest|woodland|woods|jungle/i,'forest'],[/snow|ice|winter/i,'snow'],[/ocean|beach|sea\b|shore/i,'beach'],
@@ -50,6 +50,8 @@ function plan(story,art={}){
    check(ch&&typeof ch.id==='string'&&/^[a-z0-9_-]{1,32}$/.test(ch.id)&&!ids.has(ch.id),'Character IDs must be unique slugs.')
    ids.add(ch.id)
    check(ch.style==null||['balanced','power','swift'].includes(ch.style),'Invalid combat style.')
+   check(ch.spriteMode==null||ch.sprite&&['strip','rig'].includes(ch.spriteMode),'Sprite mode requires a sprite strip.')
+   check(ch.ability==null||['shockwave','flame','electric'].includes(ch.ability),'Invalid finisher ability.')
    if(ch.sprite!=null)check(require('./visual.cjs').valid(ch.sprite),'Use a 256 by 128 PNG sprite strip up to 48 KiB.')
    check(ch.accessory==null||accessories.includes(ch.accessory),'Invalid accessory.')
    check(ch.build==null||['slim','athletic','stocky'].includes(ch.build),'Unsupported character build.')
@@ -58,7 +60,7 @@ function plan(story,art={}){
    check(ch.voice==null||validVoice(ch.voice),'Unsupported character voice.')
    for(const key of ['skin','hair','outfit','eyes'])check(ch[key]==null||typeof ch[key]==='string'&&/^#[0-9a-f]{6}$/i.test(ch[key]),'Character colors must be #RRGGBB.')
   }
-  cast=assign(cast)
+  cast=assign(cast.map(require("./reference.cjs").rig))
  }
  const combat=story.mode==='battle'||(story.mode==null&&(scenes.some(s=>battle.includes(s.action))||/demon|battle|duel|rampage|sword fight/i.test(prompt)))
  const timed=scenes.some(s=>s.duration!=null)
@@ -130,10 +132,10 @@ function plan(story,art={}){
     check(Array.isArray(s.moves)&&s.moves.length>=1&&s.moves.length<=24,label+'use 1–24 choreography moves.')
     let end=0
     extra.moves=s.moves.map(m=>{
-     check(m&&ids.includes(m.actor)&&proceduralActions.includes(m.action)&&Number.isFinite(m.at)&&Number.isFinite(m.duration)&&m.at>=end&&m.duration>=.25&&m.at+m.duration<=len,label+'invalid move timing or actor.')
+     check(m&&ids.includes(m.actor)&&proceduralActions.includes(m.action)&&Number.isFinite(m.at)&&Number.isFinite(m.duration)&&m.at>=end-1e-9&&m.at>=0&&m.duration>=.25&&m.at+m.duration<=len+1e-9,label+'invalid move timing or actor.')
      check(m.target==null||ids.includes(m.target)&&m.target!==m.actor,label+'invalid move target.')
      if(attacks.includes(m.action))check(m.target!=null,label+'attack requires target.')
-     check(m.defense==null||attacks.includes(m.action)&&['block','dodge'].includes(m.defense),label+'invalid defense.')
+     check(m.defense==null||attacks.includes(m.action)&&(['block','dodge'].includes(m.defense)||m.defense==='counter'&&m.duration>=1),label+'invalid defense.')
      end=m.at+m.duration
      return {at:m.at,duration:m.duration,defense:m.defense,actor:m.actor,target:m.target,action:m.action}
     })

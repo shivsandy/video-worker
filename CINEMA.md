@@ -36,3 +36,13 @@ REEL_PYTHON selects a Python executable. One session loads the voice bank per re
 An optional delivery cue on a scene or dialogue line controls dynamics and pacing without pitch shifts. It is a direction, not native emotional synthesis. The directed mix uses 48 kHz stereo, 160 kbps AAC and a shared clock for SRT and mouth motion. Where word boundaries are missing, timing is estimated from speech activity. PCM checks reject missing speech, silence, non-finite or clipped output, overlapping caption timings and incorrect duration. Repetition, changing voices, low activity, missed impact triggers and music balance are diagnostics. They are not speech recognition or perceptual quality scores.
 
 Run node --test test/*.test.cjs and node tools/qa-matrix.cjs to exercise the network-free fixtures. Run node tools/benchmark.cjs preview for a speech-free encoding baseline. ffprobe validates audio and video metadata in the matrix. Manual listening remains necessary for pronunciation and acting.
+
+## Character motion and collisions
+
+Use procedural mode. Scene actions run once over the scene. For shorter movement, set moves with actor, action, at and duration in seconds. Use sit followed by stand within the same shot. Per-character expressions accept determined, exhausted and confused. Scripted attacks need a target. A counter defense needs at least one second. It splits the interval into an incoming blow and a style-dependent response. The generated story planner allocates exchanges according to shot length. Weaponless finishers can trigger an optional electric, flame or shockwave ability. Power and swift fighters differ in preparation, strength and response.
+
+The renderer samples IK and secondary motion from absolute time. Contacts drive hit-stop, damage and effects. Throws and finishers can destroy nearby props. Damage persists by actor ID, broken props by location, type and coordinates. Actions use approximate hit volumes, and custom keyframes may override the visible limb pose. Capes, wind and debris use lightweight deterministic motion. The cape accessory is available on the procedural body.
+
+For spriteMode "rig", provide the same PNG as strip mode. Center the right-facing rest pose in cell one. Hair, face and torso samples use columns 18–45 and rows 0–14, 16–32 and 39–77 respectively. Transparent pixels are ignored. Explicit colors override samples. This transfers a palette onto the procedural skeleton. Exact artwork and its four authored poses remain available via "strip". Neither mode reconstructs anatomy from a photograph.
+
+Run node --test test/acting.test.cjs for motion checks. Use node tools/qa-matrix.cjs for encoded output. The frames/v5 namespace prevents reuse of old poses.

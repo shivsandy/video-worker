@@ -6,7 +6,7 @@ function steps(shot){
  let last
  for(let f=0;f<shot.duration*24;f++){
   const people=staging(shot,f/24,shot.cast?.length||2)
-  const feet=people.map(p=>['walk','run','dash'].includes(p.action)?Math.floor(p.travel/20):null)
+  const feet=people.map(p=>['walk','run','dash','sprint'].includes(p.action)?Math.floor(p.travel/20):null)
   if(last&&feet.some((v,i)=>v!=null&&last[i]!=null&&v!==last[i]))times.push(f/24)
   last=feet
  }
