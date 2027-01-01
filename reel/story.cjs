@@ -84,7 +84,8 @@ function inspect(operation,input={}){
  if(!input||typeof input!=='object')fail('Provide storyboard fields.')
  const warnings=[]
  if(operation!=='plan_pixel_story'&&(!Array.isArray(input.scenes)||!input.prompt?.trim?.()||!input.mode||!Number.isInteger(input.duration)))fail('Provide prompt, duration, mode and scenes.')
- const board=operation==='plan_pixel_story'?draft(input,warnings):input
+ const planning=operation==='plan_pixel_story'
+ const board=planning?(input.scenes!=null?require('./creative.cjs').authored(input):draft(input,warnings)):input
  const quality=input.quality??'standard',p=profile(quality)
  const story=plan({...board,speech_engine:input.speech_engine,shots:board.scenes})
  const frames=story.duration*p.fps
@@ -103,6 +104,8 @@ function inspect(operation,input={}){
  }
  const combat=require('./choreography.cjs').review(story.shots)
  for(const m of combat)if(m.outcome==='missed')warnings.push('Scene '+m.scene+' at '+m.at+'s: '+m.actor+' missed '+m.target+'.')
- return {valid:true,combat,warnings,estimate,direction:board.direction,storyboard:{...(input.speech_engine?{speech_engine:input.speech_engine}:{}),prompt:board.prompt,mode:story.mode,duration:story.duration,quality,characters:require('./voices.cjs').assign(board.characters||[]),scenes:board.scenes||story.shots.map(({duration,location,action,camera,subtitle})=>({duration,location,action,camera,subtitle}))}}
+ const cast=require('./voices.cjs').assign(board.characters||[])
+ const blueprint=planning?require('./creative.cjs').blueprint(input,board,story,cast,warnings):undefined
+ return {valid:true,blueprint,combat,warnings,estimate,direction:board.direction,storyboard:{...(input.renderer?{renderer:input.renderer}:{}),...(input.speech_engine?{speech_engine:input.speech_engine}:{}),prompt:board.prompt,mode:story.mode,duration:story.duration,quality,characters:cast,scenes:board.scenes||story.shots.map(({duration,location,action,camera,subtitle})=>({duration,location,action,camera,subtitle}))}}
 }
 module.exports={inspect}

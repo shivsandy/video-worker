@@ -29,6 +29,10 @@ async function run(){
  try{
   assert.equal((await call({operation:'usage'},'wrong')).error_code,'UNAUTHORIZED')
   assert.equal((await call({story:{duration:99}})).error_code,'INVALID_INPUT')
+  const plan=await call({operation:'plan_pixel_story',input:{prompt:'A 3D battle in a storm',duration:30}})
+  assert.equal(plan.blueprint.renderer.ready,false)
+  assert.equal((await call({story:{...plan.storyboard,shots:plan.storyboard.scenes}})).error_code,'INVALID_INPUT')
+  assert.equal(rows.size,0)
   for(const f of fixtures){
    const story={...f,shots:f.scenes}
    const start=Date.now(),job=await call({story,request_id:f.request_id,async:true})
@@ -38,6 +42,7 @@ async function run(){
    await tasks.at(-1)
    const done=await call({job_id:job.job_id})
    assert.equal(done.status,'done',JSON.stringify(done))
+   assert.ok(Date.parse(done.links_expire)<=done.expires_at)
    assert.equal(done.verification.frames,done.total_frames)
    assert.ok(Math.abs(done.verification.audio_samples-48000*f.duration)<1024)
    const media=[...rows].find(([k])=>k.startsWith('reels/'+done.job_id)&&k.endsWith('.mp4'))
@@ -48,7 +53,7 @@ async function run(){
    assert.equal(video.width,p.width);assert.equal(video.height,p.height);assert.equal(+video.nb_frames,p.fps*f.duration);assert.equal(+video.duration,f.duration);assert.ok(audio&&Math.abs(+audio.duration-f.duration)<.05)
    assert.equal(audio.channels,2);assert.equal(+audio.sample_rate,48000);assert.equal(done.audio.channels,2)
    assert.equal(video.r_frame_rate,p.fps+'/1');assert.equal(done.total_frames,done.frames_completed)
-   assert.ok(Math.abs(done.expires_at-done.updated-10800000)<10000)
+   assert.ok(Math.abs(done.expires_at-done.updated-2700000)<10000)
    assert.equal(tasks.length,fixtures.indexOf(f)+1)
    assert.ok(![...rows.keys()].some(k=>k.startsWith('leases/')))
    if(f.name==='long'){assert.equal(done.audio.lines,6);assert.equal(+video.nb_frames,2700)}

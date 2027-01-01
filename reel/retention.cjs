@@ -1,5 +1,5 @@
 const {mutationTag}=require('./version.cjs')
-const lifetime=3*60*60*1000
+const lifetime=45*60*1000
 const {inventory,cachePattern,ownedPattern}=require('./inventory.cjs')
 async function sweep(store,before,blob=require('@vercel/blob')){
  const rows=[]

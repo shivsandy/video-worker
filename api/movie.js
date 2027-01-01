@@ -56,7 +56,7 @@ async function signed(job){
  if(job.status!=='done')return job
  const now=Date.now()
  if(job.expires_at&&now>=job.expires_at)return snapshot(job,now)
- const validUntil=Math.min(now+3600000,job.expires_at||Infinity)
+ const validUntil=Math.min(now+lifetime,job.expires_at||Infinity)
  async function link(ext){
   const pathname=mediaPath(job)+'.'+ext
   const grant=await issueSignedToken({...store(),pathname,operations:['get'],validUntil})
@@ -189,6 +189,7 @@ async function prepare(body){
   root_id=prior.root_id||parent_id
   key=['retry',parent_id]
  }else{
+  if(body.story&&!require('../reel/creative.cjs').renderer(body.story).ready)throw new InputError('Only 2d export is available. Plan with plan_pixel_story or explicitly choose renderer 2d for an adaptation.')
   story=plan(body.story,body.art)
   const quality=body.story.quality??'standard'
   profile(quality)
