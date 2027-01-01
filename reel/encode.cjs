@@ -1,12 +1,12 @@
 const fs=require('node:fs'),{spawn}=require('node:child_process')
 const ff=require('@ffmpeg-installer/ffmpeg').path
 const {scene}=require('./scene.cjs')
-async function render(story,dir,report=async()=>{},checkpoint,cache){
+async function render(story,dir,report=async()=>{},checkpoint,cache,stage){
  const {width,height,fps,preset,crf,kbps}=require('./profiles.cjs').profile(story.quality)
  const long=story.duration>60
  const fineGrid=story.quality==='cinematic'&&story.shots.every(s=>s.procedural)
  const [w,h]=fineGrid?[540,960]:[360,640]
- await require('./mix.cjs')(story,dir,checkpoint)
+ await require('./mix.cjs')(story,dir,checkpoint,stage)
  await report(0)
  fs.copyFileSync(require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf'),dir+'/DejaVuSans-Bold.ttf')
  fs.writeFileSync(dir+'/fonts.conf','<fontconfig><dir>'+dir+'</dir><cachedir>'+dir+'</cachedir></fontconfig>')
@@ -47,7 +47,7 @@ async function render(story,dir,report=async()=>{},checkpoint,cache){
     await new Promise((resolve,reject)=>child.stdin.write(pixels,e=>e?reject(e):resolve()))
     if(f+1===shot.duration*fps)previous=story.shots[index+1]?.transition==='dissolve'?Buffer.from(pixels):undefined
     frames++
-    if(Date.now()-last>=8000){
+    if(frames<story.duration*fps&&Date.now()-last>=5000){
      await report(frames)
      last=Date.now()
     }
@@ -58,6 +58,7 @@ async function render(story,dir,report=async()=>{},checkpoint,cache){
   child.stdin.end()
   await report(frames)
   if((await finished)!==0||pipeError)throw Error('FFmpeg failed. Check free disk space and subtitle support.')
+  await stage?.({stage:'verifying',progress:93})
   story.verification=await require('./verify.cjs').verify(dir,{width,height,fps,duration:story.duration},story.captionCount)
  }finally{clearTimeout(deadline);child.stdin.destroy();child.kill('SIGKILL');await finished;fs.rmSync(dir+'/mix.raw',{force:true})}
 }

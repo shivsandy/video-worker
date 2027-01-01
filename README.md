@@ -136,3 +136,9 @@ Studio and validate_storyboard report compiled combat outcomes. Scene numbers st
 New exports run a packet scan with the bundled FFmpeg before upload. The worker checks H.264 dimensions and frame timing, stereo AAC at 48 kHz, audio continuity, and SRT count, order and bounds. The verification object on a completed job reports frames, audio_samples and captions. A packet scan does not establish perceptual quality or decode every frame. The regression matrix separately compares files against FFprobe.
 
 Directed reactions favor the next participant or the previous speaker when available. Planning preserves speech_engine. Choose Kokoro for on-worker synthesis. Auto permits hosted Edge fallback. For local CPU export use Kokoro or Auto with local weights. Explicit Edge requires an online render.
+
+### Live progress for ChatGPT and Studio
+
+Immediately show the private progress_url returned by the MCP gateway. The page polls while visible and provides MP4 and SRT links after completion. Anyone holding the link can read that one job and download its output until expiry. Keep it private. The tracker cannot submit, resume, cancel or delete jobs. Opening it requires no separate Studio token.
+
+Use get_pixel_reel with the original job_id. If a session only exposes generate_2d_video, send prompt get_pixel_reel:JOB_ID with duration 1 and style 32bit. Replace JOB_ID with the original ID. This is a read-only lookup. Never resubmit to check status. For manual queues only, use resume_pixel_reel or reopen the job in authenticated Studio. Chat clients control tool discovery and whether messages can refresh inline. Progress updates are measured checkpoints. Background tabs pause polling. Files expire three hours after completion.

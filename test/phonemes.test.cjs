@@ -72,3 +72,14 @@ test('visemes use output frame windows and close after fitted speech',()=>{
   assert.ok(frames.slice(fps/2).every(f=>f.shape==='closed'))
  }
 })
+test('line progress reaches the mixer without changing the selected voice engine',async t=>{
+ const env=process.env
+ process.env={...env,VERCEL:'1'}
+ t.after(()=>{process.env=env})
+ const calls=[]
+ t.mock.method(require('../reel/kokoro.cjs'),'batch',async(lines,dir,onLine)=>{
+  await onLine(1,lines.length);await onLine(2,lines.length);return []
+ })
+ await require('../reel/speech.cjs').narrate({speech_engine:'kokoro',shots:[{subtitle:'Hi.'},{subtitle:'Hey.'}]},null,undefined,(...v)=>calls.push(v))
+ assert.deepEqual(calls,[[1,2],[2,2]])
+})

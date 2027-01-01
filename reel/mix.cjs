@@ -2,7 +2,7 @@ const fs=require('node:fs')
 const {narrate,fit}=require('./speech.cjs')
 const rate=48000
 function stamp(s){return new Date(Math.round(s*1000)).toISOString().slice(11,23).replace('.',',')}
-async function mix(plan,dir,checkpoint){
+async function mix(plan,dir,checkpoint,stage){
  const audio=new Float32Array(rate*plan.duration)
  const stereo=require('./stereo.cjs')
  const output=new Float32Array(audio.length*2)
@@ -25,7 +25,13 @@ async function mix(plan,dir,checkpoint){
  }
  const {mouthFrames,lines}=require('./dialogue.cjs')
  const segments=lines(plan).map(l=>require('./direction.cjs').direct(plan.shots[l.index],l))
- const parts=segments.length?await narrate({...plan,shots:segments},checkpoint):[]
+ let last=Date.now()
+ async function audioProgress(done,total){
+  if(!stage||done<total&&Date.now()-last<5000)return
+  last=Date.now()
+  await stage({stage:'audio',audio_lines_completed:done,audio_lines_total:total,progress:5+Math.floor(9*done/total)})
+ }
+ const parts=segments.length?await narrate({...plan,shots:segments},checkpoint,undefined,audioProgress):[]
  if(parts.some(p=>p?.fallback))report.add('Kokoro unavailable. Entire cast rendered with Edge and estimated mouth timing.')
  const local=new Set(),fps=require('./profiles.cjs').profile(plan.quality).fps
  const cast=new Map()

@@ -34,7 +34,7 @@ function timeline(seq,counts,seconds){
   return {phoneme,start,end:cursor*step}
  })
 }
-async function batch(lines,dir){
+async function batch(lines,dir,onLine){
  if(!ready)ready=init(dir).catch(e=>{ready=undefined;throw e})
  const {session,styles,Tensor}=await ready
  const parts=[]
@@ -58,6 +58,8 @@ async function batch(lines,dir){
    ['-v','error','-f','f32le','-ar','24000','-ac','1','-i','pipe:0','-ar','48000','-f','f32le','pipe:1'],
    {input:Buffer.from(data.buffer,data.byteOffset+head*4,(tail-head)*4),maxBuffer:32000000})
   parts.push({audio,words:[],phones:timing,engine:'kokoro'})
+  try{await onLine?.(parts.length,lines.length)}
+  catch(cause){throw Object.assign(Error('Render progress interrupted',{cause}),{code:'PROGRESS_WRITE'})}
  }
  return parts
 }

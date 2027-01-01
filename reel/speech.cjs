@@ -46,7 +46,7 @@ function offline(text,voice){
  const audio=execFileSync(ff,['-v','error','-i','pipe:0',...pcm,'pipe:1'],{input:wav,maxBuffer:32000000,windowsHide:true})
  return {audio,words:[],offline:true}
 }
-async function narrate(plan,checkpoint,Voice=EdgeTTS){
+async function narrate(plan,checkpoint,Voice=EdgeTTS,onLine){
  plan={...plan,shots:plan.shots.map(s=>s.voice==='en-US-DavisNeural'?{...s,voice:'en-US-ChristopherNeural'}:s)}
  const hosted=process.env.VERCEL==='1'
  const strict=plan.speech_engine==='kokoro',edge=plan.speech_engine==='edge'
@@ -55,8 +55,9 @@ async function narrate(plan,checkpoint,Voice=EdgeTTS){
 
  if(!edge&&(hosted||process.env.KOKORO_DIR&&process.env.REEL_NODE_TTS==='1')&&(strict||Voice===EdgeTTS)){
   try{
-   return await require('./kokoro.cjs').batch(plan.shots,hosted?undefined:process.env.KOKORO_DIR)
+   return await require('./kokoro.cjs').batch(plan.shots,hosted?undefined:process.env.KOKORO_DIR,onLine)
   }catch(err){
+   if(err?.code==='PROGRESS_WRITE')throw err
    console.warn('Kokoro batch unavailable',err.code||err.name)
    if(plan.speech_engine==='kokoro')throw Error('Kokoro unavailable. Retry, split long dialogue or choose Edge.')
    if(hosted)plan.shots=plan.shots.map(s=>({...s,fallback:true}))

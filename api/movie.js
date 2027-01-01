@@ -141,7 +141,7 @@ async function run(job,story,art,etag){
    const fields=progress(job,frames,started)
    if(frames===job.total_frames)Object.assign(fields,{stage:'encoding',estimated_remaining_seconds:null})
    await update(fields)
-  },job.input?speechCache(job):undefined,story.cache_scenes?require('../reel/cache.cjs').cache(store(),timings):null)
+  },job.input?speechCache(job):undefined,story.cache_scenes?require('../reel/cache.cjs').cache(store(),timings):null,update)
   if(job.frames_completed!==job.total_frames||!fs.statSync(path.join(dir,'reel.mp4')).size)
    throw Error('Incomplete video export')
   const encoded=Date.now()

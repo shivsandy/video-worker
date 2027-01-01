@@ -65,7 +65,7 @@ async function deliver(message,ops){
  try{
   lease=await ops.acquire()
   await ops.capacity(job.input)
-  const next={...job,status:'rendering',stage:'audio',progress:5,frames_completed:0,current_scene:1,
+  const next={...job,status:'rendering',stage:'audio',progress:5,audio_lines_completed:0,audio_lines_total:null,frames_completed:0,current_scene:1,
    started:ops.now?.()??Date.now(),attempts:(job.attempts||0)+1,estimated_remaining_seconds:null}
   if(recovering)next.asset_id=randomUUID()
   // Compare-and-swap fences duplicate deliveries, cancellations and manual resumes.
