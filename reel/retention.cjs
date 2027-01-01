@@ -1,19 +1,12 @@
 const {mutationTag}=require('./version.cjs')
 const lifetime=3*60*60*1000
-const uuid='[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}'
-const managed=new RegExp('^(?:jobs/'+uuid+'[.]json|reels/'+uuid+'(?:-'+uuid+')?[.](?:mp4|srt)|speech/(?:v[0-9]+/[a-f0-9]{64}|'+uuid+'/(?:script|[0-9.]+))[.]json|frames/v[0-9]+/[a-f0-9]{64}[.]bin)$')
+const {inventory,cachePattern,ownedPattern}=require('./inventory.cjs')
 async function sweep(store,before,blob=require('@vercel/blob')){
- const rows=[],seen=new Set()
- let cursor
- do{
-  const page=await blob.list({...store,cursor,limit:1000})
-  for(const item of page.blobs){
-   if(item.etag&&managed.test(item.pathname)&&new Date(item.uploadedAt).getTime()<=before)rows.push(item)
-  }
-  if(page.hasMore&&(!page.cursor||seen.has(page.cursor)))throw Error('Storage listing incomplete')
-  cursor=page.hasMore?page.cursor:undefined
-  if(cursor)seen.add(cursor)
- }while(cursor)
+ const rows=[]
+ for await(const item of inventory(store,blob.list)){
+  if(item.etag&&(ownedPattern.test(item.pathname)||cachePattern.test(item.pathname))&&
+   new Date(item.uploadedAt).getTime()<=before)rows.push(item)
+ }
  // Resolve each candidate job once, before deleting anything in its group.
  // An upload can predate completion. A new owner can also have reused the ID.
  const now=before+lifetime,protectedIds=new Set()
@@ -25,8 +18,10 @@ async function sweep(store,before,blob=require('@vercel/blob')){
    const record=await blob.get('jobs/'+id+'.json',{...store,useCache:false})
    if(!record)return
    const job=await new Response(record.stream).json()
-   // Abandoned workers cannot remain active past their lease. Missing
-   // timestamps and queued jobs stay protected.
+   // Only retire an abandoned automatic queue after its admission
+   // deadline plus a full retention window. Manual jobs stay resumable.
+   const waiting=job.status==='queued'&&!(job.queue_mode==='automatic'&&
+    Number.isSafeInteger(job.queue_until)&&job.queue_until>0&&job.queue_until<=before)
    const started=job.started??job.created
    const active=job.status==='rendering'&&(!Number.isSafeInteger(started)||started<=0||started>before)
    // The completion record can be a few seconds newer than its MP4.
@@ -34,7 +29,7 @@ async function sweep(store,before,blob=require('@vercel/blob')){
    const pathname='jobs/'+id+'.json'
    if(job.job_id===id&&job.status==='done'&&Number.isFinite(job.expires_at)&&job.expires_at<=now&&
     record.blob?.etag&&!listed.has(pathname))rows.push({pathname,etag:mutationTag(record.blob.etag)})
-   if(job.job_id!==id||job.status==='queued'||active||
+   if(job.job_id!==id||waiting||active||
     job.status==='done'&&(!Number.isFinite(job.expires_at)||job.expires_at>now))protectedIds.add(id)
   }))
  }
@@ -42,7 +37,7 @@ async function sweep(store,before,blob=require('@vercel/blob')){
  for(let i=0;i<rows.length;i+=6){
   await Promise.all(rows.slice(i,i+6).map(async row=>{
    if(protectedIds.has(owner(row)))return
-   try{await blob.del(row.pathname,{...store,ifMatch:row.etag});removed++}
+   try{await blob.del(row.pathname,{...store,ifMatch:mutationTag(row.etag)});removed++}
    catch(e){if(!['BlobPreconditionFailedError','BlobNotFoundError'].includes(e.name))throw e}
   }))
  }
