@@ -155,7 +155,7 @@ async function run(job,story,art,etag){
   const expires_at=Date.now()+lifetime
   // Allow the final metadata write to finish before sweeping by upload time.
   if(process.env.VERCEL==='1')await retryTransient(()=>schedule(expires_at+2000))
-  result={...job,status:'done',stage:'done',progress:100,render_ms:Date.now()-(job.started||job.created),queue_ms:(job.started||job.created)-job.created,format:'mp4',expires_at,timings,audio:story.audioReport,warning:story.voiceWarning,
+  result={...job,status:'done',stage:'done',progress:100,render_ms:Date.now()-(job.started||job.created),queue_ms:(job.started||job.created)-job.created,format:'mp4',expires_at,timings,verification:story.verification,audio:story.audioReport,warning:story.voiceWarning,
    bytes:fs.statSync(path.join(dir,'reel.mp4')).size}
  }catch(e){
   if(uploaded)try{await del([uploaded,uploaded.replace(/\.mp4$/,'.srt')],store())}catch{console.warn('Partial upload expires automatically',job.job_id)}

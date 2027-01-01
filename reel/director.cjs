@@ -10,7 +10,11 @@ function coverage(shot,t,people,cast){
  const current=last&&t<last.at+last.duration?last:null
  const speaker=current?.speaker||last?.speaker||active?.speaker||shot.speaker
  const who=Math.max(0,cast.findIndex(c=>c.id===speaker))
- const other=people.length>1?(who+1)%people.length:who
+ // Favor the actual conversation partner over cast array order.
+ const partner=spoken.find(d=>d.at>t&&d.speaker&&d.speaker!==speaker)
+  ||spoken.findLast(d=>d.at<t&&d.speaker&&d.speaker!==speaker)
+ const index=partner?cast.findIndex(c=>c.id===partner.speaker):-1
+ const other=index>=0&&index!==who?index:people.length>1?(who+1)%people.length:who
  let mode=shot.camera
  if(mode==='directed'){
   const move=shot.moves?.find(m=>t>=m.at&&t<m.at+m.duration)
@@ -18,7 +22,7 @@ function coverage(shot,t,people,cast){
   else if(move?.target||shot.action==='standoff')mode='duel'
   else if(shot.start===0&&t<Math.min(1.2,shot.duration*.18))mode='wide'
   else if(!current&&last&&people.length>1&&t-last.at-last.duration<3.5)mode='reaction'
-  else if(current||shot.speaker||active)mode=['sad','fear','whisper','hesitant'].includes(current?.delivery||shot.delivery||shot.expression)?'detail':'shoulder'
+  else if(current||!shot.spans&&(shot.speaker||active))mode=['sad','fear','whisper','hesitant'].includes(current?.delivery||shot.delivery||shot.expression)?'detail':'shoulder'
   else if(shot.action==='recover'||shot.action==='fall')mode='high'
   else if(['jump','fly','transform'].includes(shot.action))mode='low'
   else mode='wide'

@@ -130,3 +130,9 @@ Completed jobs expose audio.cast with speaker, provider, voice ID and line count
 In a procedural scene with two or more jointed actors, open the timeline and expand Combat choreography. Add, edit or remove timed attacks. A grab followed immediately by a throw with the same pair retains the grip. Defense can block, dodge or reserve half a move for a counter (minimum total one second). Validate after editing.
 
 Studio and validate_storyboard report compiled combat outcomes. Scene numbers start at one. Times are seconds relative to the scene. Points use the 360 × 640 logical stage. A dodge has no contact point. A throw reports ground contact after hit-stop. Impact sound, debris, camera and nearby prop damage use the landing event. Cracks persist at their stage positions when a location is revisited. Existing completed exports stay unchanged.
+
+### Phase 10 release checks
+
+New exports run a packet scan with the bundled FFmpeg before upload. The worker checks H.264 dimensions and frame timing, stereo AAC at 48 kHz, audio continuity, and SRT count, order and bounds. The verification object on a completed job reports frames, audio_samples and captions. A packet scan does not establish perceptual quality or decode every frame. The regression matrix separately compares files against FFprobe.
+
+Directed reactions favor the next participant or the previous speaker when available. Planning preserves speech_engine. Choose Kokoro for on-worker synthesis. Auto permits hosted Edge fallback. For local CPU export use Kokoro or Auto with local weights. Explicit Edge requires an online render.

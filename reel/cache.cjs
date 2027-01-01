@@ -8,7 +8,12 @@ function cache(store,stats,blob=require('@vercel/blob')){
  return async(shot,w,h,fps)=>{
   const frames=Math.round(shot.duration*fps)
   if(!shot.procedural||frames>180)return null
-  const key='frames/v12/'+digest([{...shot,start:shot.diagram==='orbits'||shot.effects?.length||['harbor','beach','river','waterfall','station','garden','meadow','forest','snow'].includes(shot.location)?shot.start:shot.camera==='directed'&&shot.start===0?1:0,transition:null},w,h,fps])+'.bin'
+  const timed=shot.diagram==='orbits'||shot.effects?.length||shot.environment||
+   ['harbor','beach','river','waterfall','station','garden','meadow','forest','snow'].includes(shot.location)
+  // Static scenes can move. Directed opening shots and time-dependent
+  // environments need the same clock context as a fresh render.
+  const start=timed?shot.start:shot.camera==='directed'&&shot.start===0?1:0
+  const key='frames/v13/'+digest([{...shot,start,transition:null},w,h,fps])+'.bin'
   const limit=3000000
   try{
    const row=await blob.get(key,{...store,useCache:false})

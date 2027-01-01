@@ -115,6 +115,7 @@ async function mix(plan,dir,checkpoint){
  if(voiceEnergy&&scoreEnergy>voiceEnergy*.25)report.add('Music within 6 dB of dialogue')
  sound.normalize(output,.10,.86)
  plan.audioReport=stereo.validate(output,plan.duration,segments,cues,report)
+ plan.captionCount=captions.length
  plan.audioReport.cast=[...cast.values()]
  plan.audioReport.viseme_fps=fps
  plan.audioReport.phoneme_lines=parts.filter(p=>p.phones?.length).length

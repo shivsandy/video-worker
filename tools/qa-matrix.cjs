@@ -38,6 +38,8 @@ async function run(){
    await tasks.at(-1)
    const done=await call({job_id:job.job_id})
    assert.equal(done.status,'done',JSON.stringify(done))
+   assert.equal(done.verification.frames,done.total_frames)
+   assert.ok(Math.abs(done.verification.audio_samples-48000*f.duration)<1024)
    const media=[...rows].find(([k])=>k.startsWith('reels/'+done.job_id)&&k.endsWith('.mp4'))
    const captions=[...rows].find(([k])=>k.startsWith('reels/'+done.job_id)&&k.endsWith('.srt'))
    const file=path.join(dir,f.name+'.mp4');fs.writeFileSync(file,media[1].data)

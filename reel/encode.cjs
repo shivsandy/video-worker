@@ -58,6 +58,7 @@ async function render(story,dir,report=async()=>{},checkpoint,cache){
   child.stdin.end()
   await report(frames)
   if((await finished)!==0||pipeError)throw Error('FFmpeg failed. Check free disk space and subtitle support.')
+  story.verification=await require('./verify.cjs').verify(dir,{width,height,fps,duration:story.duration},story.captionCount)
  }finally{clearTimeout(deadline);child.stdin.destroy();child.kill('SIGKILL');await finished;fs.rmSync(dir+'/mix.raw',{force:true})}
 }
 module.exports={render}
