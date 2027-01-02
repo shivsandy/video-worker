@@ -19,6 +19,18 @@ function terrain(s){
   const n=hash(seed+'-'+i),angle=i*2*PI/26
   const r=indoors?750:820+n%380,x=Math.round(r*sin(angle)),z=Math.round(r*cos(angle))
   const h=indoors?380:180+n%540
+  if(stylized&&s.location==='beach'){
+   // Low banks, open horizon and irregular groups of tide-worn stones.
+   if(z<0&&Math.abs(x)<620)continue
+   put(x,0,z,480,55,420,0xd3ac7a,angle,null,'round')
+   const rise=40+n%155
+   for(let j=0;j<3;j++){
+    const scale=1-j*.27
+    put(x+(j-1)*99,rise*scale*.28,z-j*55,180*scale,rise*scale,133*scale,
+     [0x526575,0x70838c,0x87938d][j],angle+j*.84,null,'round')
+   }
+   continue
+  }
   if(forest){
    put(x,80,z,36,160,36,0x603f39)
    for(let j=0;j<4;j++){

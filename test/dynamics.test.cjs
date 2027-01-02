@@ -29,3 +29,9 @@ test('water disturbances propagate and decay without crossing jobs',()=>{
  for(let i=0;i<150;i++)step([])
  assert.ok(peak(step([]))<peak(a))
 })
+test('stylized coast leaves the sea horizon open with low banks',()=>{
+ const {terrain}=require('../reel/voxel-world.cjs')
+ const boxes=terrain({location:'beach',renderer:'stylized3d',environment:{seed:78}})
+ assert.ok(boxes.length>30)
+ assert.ok(boxes.every(([x,y,z,w,h])=>h<200&&!(z<0&&Math.abs(x)<500)))
+})

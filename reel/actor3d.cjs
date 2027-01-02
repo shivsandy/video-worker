@@ -15,7 +15,11 @@ function actor(s,t,cast,people,i,seed,emit){
  const suit=rgb(c.outfit,[0x297d87,0xb54343,0x67579c,0xbc7934][seed%4])
  const block=(o,m,x,y,z,W,H,D,color,shape)=>put(...local(o,m,x,y,z),W,H,D,color,0,m,shape)
  const chest=(...args)=>block(spine,frame,...args)
- const facial=(...args)=>block(head,skull,...args)
+ const facial=(x,y,z,W,H,D,color,shape)=>{
+  if(!s.secondary)return block(head,skull,x,y,z,W,H,D,color,shape)
+  const role=color===skin?'skin':color===hair?'hair':'solid'
+  put(...local(head,skull,x,y,z),W,H,D,color,0,skull,shape||'round',role)
+ }
  const bone=(a,b,width,color)=>{
   const delta=sub(b,a),Y=unit(delta),X=unit(cross(Y,Math.abs(Y[2])>.95?[1,0,0]:[0,0,1]))
   put(...mix(a,b,.5),width,hypot(...delta)+2,width,color,0,[X,Y,cross(X,Y)],'round')
@@ -33,6 +37,11 @@ function actor(s,t,cast,people,i,seed,emit){
  chest(0,2,1,w+2,6,31,c.accessory==='scarf'?0xe14a35:trim)
  chest(6,-10,14,5,19,3,trim)
  facial(0,0,1,38,38,35,skin,'head')
+ if(s.secondary){
+  facial(0,-4,19,4,6,5,skin)
+  for(const side of [-1,1])facial(side*18,-2,0,6,10,6,skin)
+  block(spine,frame,0,6,0,16,15,15,skin,'round')
+ }
  facial(0,19,0,42,13,40,hair,'round')
  facial(0,5,-15,42,30,10,hair,'round')
  for(let j=-2;j<=2;j++)facial(j*8,13,18,8,8+((seed>>(j+2))&7),6,hair)

@@ -88,6 +88,8 @@ for shape in ("box", "round", "head"):
         power = .48 if shape == "head" else .72
         for v in obj.data.vertices:
             v.co = [math.copysign(abs(2*x)**power, x)*.5 for x in v.co]
+            if advanced and shape == "head":
+                v.co.x *= 1-.23*max(0,-2*v.co.z)**2
         for polygon in obj.data.polygons:
             polygon.use_smooth = True
     meshes[shape] = obj.data
