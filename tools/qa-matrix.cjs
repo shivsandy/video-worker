@@ -30,8 +30,8 @@ async function run(){
   assert.equal((await call({operation:'usage'},'wrong')).error_code,'UNAUTHORIZED')
   assert.equal((await call({story:{duration:99}})).error_code,'INVALID_INPUT')
   const plan=await call({operation:'plan_pixel_story',input:{prompt:'A 3D battle in a storm',duration:30}})
-  assert.equal(plan.blueprint.renderer.ready,false)
-  assert.equal((await call({story:{...plan.storyboard,shots:plan.storyboard.scenes}})).error_code,'INVALID_INPUT')
+  assert.equal(plan.blueprint.renderer.ready,true)
+  assert.equal((await call({story:{...plan.storyboard,renderer:'invalid',shots:plan.storyboard.scenes}})).error_code,'INVALID_INPUT')
   assert.equal(rows.size,0)
   const fixture=fixtures[0]
   const blocked=await call({story:{...fixture,shots:fixture.scenes,asset_kit:{policy:'wait'}}})
@@ -48,6 +48,8 @@ async function run(){
    files.push({kind:'voice',subject:d.speaker,line,data})
   }
   fixtures.push({...fixture,name:'supplied',request_id:'supplied-kit',asset_kit:{policy:'fallback',files}})
+  fixtures.push({...fixtures[1],renderer:'3d',name:'voxel',request_id:'voxel-orbit',scenes:fixtures[1].scenes.map((s,i)=>({...s,camera:['orbit','duel','low'][i]}))})
+  fixtures.push({...fixture,renderer:'2.5d',name:'depth',request_id:'ortho'})
   for(const f of fixtures){
    const story={...f,shots:f.scenes}
    const start=Date.now(),job=await call({story,request_id:f.request_id,async:true})
@@ -71,6 +73,7 @@ async function run(){
    assert.ok(Math.abs(done.expires_at-done.updated-2700000)<10000)
    assert.equal(tasks.length,fixtures.indexOf(f)+1)
    assert.ok(![...rows.keys()].some(k=>k.startsWith('leases/')))
+   if(f.renderer)assert.equal(done.renderer,f.renderer)
    if(f.name==='supplied'){
     assert.deepEqual(done.audio.providers,['supplied'])
     assert.ok(!rows.get('jobs/'+job.job_id+'.json').data.toString().includes(files[1].data))
@@ -78,7 +81,7 @@ async function run(){
    if(f.name==='long'){assert.equal(done.audio.lines,6);assert.equal(+video.nb_frames,2700)}
    assert.equal(media[1].days,1)
    assert.equal(captions[1].days,1)
-   if(['silent','combat'].includes(f.name))assert.equal(captions[1].data.toString().trim(),'')
+   if(['silent','combat','voxel'].includes(f.name))assert.equal(captions[1].data.toString().trim(),'')
    else assert.ok(captions[1].data.toString().includes('-->'))
    assert.ok((await call({operation:'list'})).jobs.some(j=>j.job_id===job.job_id))
    assert.equal((await call({operation:'delete',job_id:job.job_id,created:job.created,confirm:false})).error_code,'INVALID_INPUT')

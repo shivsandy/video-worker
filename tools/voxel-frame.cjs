@@ -1,0 +1,15 @@
+// Export a seekable scene sample for headless Blender or inspection.
+const fs=require('node:fs')
+const {plan}=require('../reel/plan.cjs')
+const {attach,restore}=require('../reel/kit.cjs')
+const [file,output,seconds='0']=process.argv.slice(2)
+const input=JSON.parse(fs.readFileSync(file,'utf8'))
+const board=input.scenes?input:require('../reel/story.cjs').inspect('plan_pixel_story',input).storyboard
+const story=plan({...board,shots:board.scenes})
+attach(story,input)
+restore(story)
+const t=Number(seconds)
+const shot=story.shots.find(s=>s.start<=t&&t<s.start+s.duration)
+if(!shot?.renderer)throw Error('Select a valid time in a 3d or 2.5d storyboard.')
+const frame=require('../reel/voxel-world.cjs').sample(shot,t-shot.start)
+fs.writeFileSync(output,JSON.stringify(frame))

@@ -21,11 +21,11 @@ function renderer(input){
  const requested=input.renderer??'auto'
  if(!['auto','2d','2.5d','3d'].includes(requested))throw new InputError('Choose auto, 2d, 2.5d or 3d.')
  const selected=requested==='auto'?(match==='voxel'?'3d':match||'2d'):requested
- return {requested,selected,available:['2d'],ready:selected==='2d'}
+ return {requested,selected,available:['2d','2.5d','3d'],ready:true}
 }
 function blueprint(input,board,story,cast,warnings){
  const render=renderer(input)
- if(!render.ready)warnings.push('Planning only. '+render.selected+' rendering is unavailable. Choose 2d explicitly for a separate adaptation.')
+ if(render.selected!=='2d')warnings.push('Voxel actors use cast colors and procedural geometry. Reference artwork supplies palette guidance. Choreography is approximate.')
  const direction=board.direction||{}
  const assets=new Map()
  function request(kind,subject,fallback){

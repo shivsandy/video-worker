@@ -8,7 +8,7 @@ function cache(store,stats,blob=require('@vercel/blob')){
  return async(shot,w,h,fps)=>{
   const frames=Math.round(shot.duration*fps)
   if(!shot.procedural||frames>180)return null
-  const timed=shot.diagram==='orbits'||shot.effects?.length||shot.environment||
+  const timed=shot.renderer||shot.diagram==='orbits'||shot.effects?.length||shot.environment||
    ['harbor','beach','river','waterfall','station','garden','meadow','forest','snow'].includes(shot.location)
   // Static scenes can move. Directed opening shots and time-dependent
   // environments need the same clock context as a fresh render.

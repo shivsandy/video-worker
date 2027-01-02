@@ -4,6 +4,8 @@ async function main(){
  const input=JSON.parse(fs.readFileSync(process.argv[2],'utf8'))
  const board=input.scenes?input:require('../reel/story.cjs').inspect('plan_pixel_story',input).storyboard
  const story=require('../reel/plan.cjs').plan({...board,shots:board.scenes})
+ require('../reel/kit.cjs').attach(story,input)
+ require('../reel/kit.cjs').restore(story)
  story.quality=input.quality||'standard'
  const dir=path.resolve(process.argv[3]||'local-export')
  fs.mkdirSync(dir,{recursive:true})

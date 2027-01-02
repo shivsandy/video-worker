@@ -149,7 +149,7 @@ Call `plan_pixel_story` with an English prompt. It returns a renderable storyboa
 
 1. Inspect `blueprint.questions` and `asset_requests`. Gather supported cast palettes, references, voice and sound requirements in the client first. Use the asset kit below to check media before submission. Report unavailable assets and any procedural fallback.
 2. Refine the screenplay with the original prompt, cast, optional roles (id, goal, temperament, relationship) and scenes. Roles guide the assistant and are not included in render jobs. Submit all scene durations or none. Dialogue and sound cues use scene-relative seconds. Sound cues describe intended action onsets, not measured contact frames.
-3. Check `blueprint.renderer.ready`. Only 2D currently exports. For 3D or 2.5D requests, stop after planning unless the user accepts an adaptation and you explicitly set `renderer` to `2d`. Validate and submit only the returned storyboard. Score directions and asset requests do not change the existing mixer.
+3. Check `blueprint.renderer.ready`. Use procedural scenes for 3D and 2.5D. Validate and submit the storyboard with its original asset kit.
 4. Download the MP4 and captions within 45 minutes of completion. Existing jobs retain their recorded deadlines. Link expiry is enforced independently of queued storage deletion, which can run later. The storage provider's day-based TTL is a backup.
 
 ## Assistant asset kits
@@ -159,7 +159,22 @@ Start with `plan_pixel_story` and `"asset_kit":{"policy":"wait"}`. Gather the re
 Send the same kit on each call. Inspect `assets.requests` for missing subjects and global zero-based voice lines. Re-plan with the revised kit until `assets.ready`. Planning writes nothing, and returned storyboards contain an empty wait placeholder instead of duplicating media. Replace it with the actual kit before validation and rendering. Choose fallback only with approval. Clients without kits retain existing local behavior.
 
 - Up to 48 files and 512 KiB total JSON, including base64. Each file needs kind, subject and data.
-- Character subject is the actor ID. Supply a transparent upright front PNG and optional aligned side and back views using view. Only front drives the current rig. The 16 × 32 × 16 silhouette approximation returns spans of x, y, start depth, length and RGB integer. It is planning geometry.
+- Character subject is the actor ID. Supply a transparent upright front PNG and optional aligned side and back views using view. Front drives the rig, with side and back used for costume depth. The 16 × 32 × 16 silhouette approximation returns spans of x, y, start depth, length and RGB integer. It is planning geometry.
 - Environment subject is a procedural location. Use a 9:16 PNG. PNG limits are 48 KiB each, 512 × 1024, 8-bit noninterlaced.
 - Audio is mono signed PCM16LE at 16 kHz, 0.05–10 seconds. Studio converts browser-supported recordings. Voice uses speaker ID or narrator and line. Sound uses effect name and absolute start time at in seconds. Music uses subject “original score” and loops. Only use authorized assets.
 - Private job input keeps compact render data for queue recovery. Completed jobs drop the input. Existing 45-minute export retention applies. Saved local kits remain under your control.
+
+## Depth and voxel exports
+
+Use procedural mode and set `renderer` to `3d` for perspective or `2.5d` for orthographic depth. Use `2d` for existing sprites, diagrams and fixed-art scenes. Auto recognizes 3D, voxel, 2.5D and 2D in the brief and otherwise preserves 2D. The same field controls shot previews, MP4s and local exports. Try a 15-second procedural walk through a forest with an orbit camera.
+
+The worker draws cuboids into a depth buffer on the CPU. Perspective orbit turns once per scene. Orthographic shots preserve depth with a fixed viewing angle. Use wide, track, close, high, low, pan, push, pull or directed cameras. The geometry shares stage movement, dialogue timing and impact events with the existing engine. 360 × 640 artwork (540 × 960 for cinematic) scales with nearest-neighbor sampling to the selected output. A flat supplied background serves as the distant sky. Character silhouettes inform palettes and sampled torso blocks, not an exact full-body reconstruction. Props use simple blocks. Lighting, shadows, reflections, fog, clouds of debris and impact damage are approximations. The new rig does not reproduce every 2D keyframe, hand interaction or costume detail. Choose 2D for those features. No paid service or GPU is required.
+
+Long jobs can exceed free compute capacity. The renderer reports errors instead of switching dimensions. Use local export or the existing manual public workflow for non-private scenes when cloud capacity is constrained. Keep private assets out of public workflow inputs.
+
+For a local geometry review using Blender 4.3, run the following commands. The last argument to the first command is the timeline position in seconds. The snapshot uses CPU Cycles with its own lighting. The production MP4 uses the software renderer with captions, weather and audio.
+
+```sh
+node tools/voxel-frame.cjs story.json frame.json 2
+blender -b -t 3 --python-exit-code 1 -P tools/blender-voxel.py -- frame.json frame.png
+```

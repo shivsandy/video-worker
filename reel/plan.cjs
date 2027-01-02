@@ -34,6 +34,8 @@ function plan(story,art={}){
  check(['auto','kokoro','edge'].includes(engine),'Select auto, kokoro or edge speech.')
  const prompt=story.prompt??''
  check(typeof prompt==='string'&&prompt.length<=4000,'Use a story under 4000 characters.')
+ const format=require('./creative.cjs').renderer(story).selected
+ if(format!=='2d')check(story.mode==='procedural','Voxel and depth exports require procedural scenes.')
  const duration=story.duration??60
  check(Number.isInteger(duration)&&duration>=15&&duration<=90,'Use a duration from 15 to 90 whole seconds.')
  let scenes=story.shots
@@ -192,7 +194,12 @@ function plan(story,art={}){
   require('./contact.cjs').prepare(shots)
   require('./environment.cjs').compile(shots,InputError)
  }
- return {duration,...(engine==='auto'?{}:{speech_engine:engine}),mode:procedural?'procedural':combat?'battle':'reel',shots}
+ if(format!=='2d')for(const shot of shots){
+  check(!shot.diagram,'Diagrams require the 2d renderer.')
+  shot.renderer=format
+  if(/\borbit(?:al|ing)?\b|360[- °]/i.test(prompt)&&shot.camera==='directed')shot.camera='orbit'
+ }
+ return {duration,...(format==='2d'?{}:{renderer:format}),...(engine==='auto'?{}:{speech_engine:engine}),mode:procedural?'procedural':combat?'battle':'reel',shots}
 }
 module.exports={plan,places,InputError}
 

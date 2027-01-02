@@ -97,6 +97,7 @@ function atmosphere(p,shot,t){
  }
 }
 function scene(shot,dir,stage=0){
+ if(shot.renderer==='3d'||shot.renderer==='2.5d')return require('./voxel.cjs').scene(shot)
  if(shot.procedural)return require('./procedural.cjs').scene(shot)
  const {img,w,h,x,y}=source(shot.location,dir)
  const battle=['standoff','transform','clash','dash','finisher'].includes(shot.action)

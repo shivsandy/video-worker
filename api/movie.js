@@ -190,7 +190,6 @@ async function prepare(body){
   root_id=prior.root_id||parent_id
   key=['retry',parent_id]
  }else{
-  if(body.story&&!require('../reel/creative.cjs').renderer(body.story).ready)throw new InputError('Only 2d export is available. Plan with plan_pixel_story or explicitly choose renderer 2d for an adaptation.')
   story=plan(body.story,body.art)
   require('../reel/kit.cjs').attach(story,body.story)
   const quality=body.story.quality??'standard'
@@ -225,7 +224,7 @@ async function prepare(body){
  const job={job_id:id,asset_id:randomUUID(),fingerprint,root_id,parent_id,created:Date.now(),
   quality,width,height,fps,storage_state:space.state,
   status:'rendering',stage:'audio',progress:5,frames_completed:0,total_frames:story.duration*fps,
-  current_scene:1,total_scenes:story.shots.length,duration:story.duration,mode:story.mode,
+  current_scene:1,total_scenes:story.shots.length,duration:story.duration,renderer:story.renderer||"2d",mode:story.mode,
   scenes:story.shots.map(({start,duration,location,action,camera})=>({start,duration,location,action,camera}))}
  // Never persist arbitrary user artwork or expose the private storyboard in responses.
  if(!body.art)job.input=require('../reel/kit.cjs').pack(story)

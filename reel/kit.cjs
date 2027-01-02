@@ -83,6 +83,12 @@ function prepare(story,kit,planning=false){
  for(const [subject,v] of views){
   if(!v.front)fail('Include a front reference with optional side and back views.')
   const spans=hull(v)
+  if(story.renderer){
+   // Compact spatial samples once per actor. Keep the full hull only in planning.
+   const torso=spans.filter(([x,y])=>x>=4&&x<12&&y>=10&&y<20)
+   const voxels=torso.filter(([x,y])=>x%2===0&&y%2===0).slice(0,32)
+   ;(story.voxelCostumes??=[]).push({id:subject,voxels})
+  }
   if(planning)models.push({subject,views:Object.keys(v),size:[16,32,16],spans})
  }
  for(const ch of cast.values())if(ch.sprite)supplied.add('character:'+ch.id)
@@ -101,6 +107,7 @@ function receipt(b,kit,story){
  return {requests,ready:b.renderer.ready&&!requests.some(r=>r.state==='missing'),models:kit.models,research:kit.sources,unique_media:kit.unique_files}
 }
 function restore(story){
+ if(story.voxelCostumes)for(const shot of story.shots)shot.costumes=story.voxelCostumes
  if(story.sprites){
   for(const shot of story.shots)for(const c of shot.cast||[])if(Number.isInteger(c.sprite))c.sprite=story.sprites[c.sprite]
   delete story.sprites

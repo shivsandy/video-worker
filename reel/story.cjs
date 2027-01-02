@@ -87,10 +87,10 @@ function inspect(operation,input={}){
  const planning=operation==='plan_pixel_story'
  const board=planning?(input.scenes!=null?require('./creative.cjs').authored(input):draft(input,warnings)):input
  const quality=input.quality??'standard',p=profile(quality)
- const story=plan({...board,speech_engine:input.speech_engine,shots:board.scenes})
+ const story=plan({...board,renderer:input.renderer,speech_engine:input.speech_engine,shots:board.scenes})
  const assets=require('./kit.cjs').attach(story,{...input,prompt:board.prompt},planning)
  const frames=story.duration*p.fps
- const estimate={frames,estimated_seconds:Math.ceil(2+story.duration*({preview:.18,standard:.45,cinematic:.85}[quality])),reserved_bytes:estimatedBytes(p.kbps,story.duration)+(input.cache_scenes===true&&story.mode==="procedural"?8000000:0)}
+ const estimate={frames,estimated_seconds:Math.ceil(2+(story.renderer?1.65:1)*story.duration*({preview:.18,standard:.45,cinematic:.85}[quality])),reserved_bytes:estimatedBytes(p.kbps,story.duration)+(input.cache_scenes===true&&story.mode==="procedural"?8000000:0)}
  if(operation==='estimate_render_cost')return estimate
  if(operation==='preview_scene'){
   const index=input.scene_index??0,at=input.at??0
