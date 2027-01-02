@@ -2,10 +2,22 @@ name: Renderer checks
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 jobs:
-  test:
-    runs-on: ubuntu-latest
+  quality-gates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/quality-gates.test.cjs test/fresh-assets.test.cjs
+  qa-render:
+    runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
@@ -13,8 +25,42 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci
-      - run: npm audit --audit-level=high
-      - run: node --test test/*.test.cjs
       - run: node tools/qa-matrix.cjs
-
-
+        env:
+          REEL_ALLOW_BASIC_VOICE: '1'
+  queue-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/queue-http.test.cjs
+        env:
+          REEL_ALLOW_BASIC_VOICE: '1'
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: |
+          mapfile -t files < <(find test -maxdepth 1 -name '*.test.cjs' | sort)
+          selected=()
+          for i in "${!files[@]}"; do
+            if (( i % 4 == ${{ matrix.shard }} )); then selected+=("${files[i]}"); fi
+          done
+          printf 'Testing shard ${{ matrix.shard }}: %s\\n' "${selected[*]}"
+          node --test --test-concurrency=1 "${selected[@]}"
+        env:
+          REEL_ALLOW_BASIC_VOICE: '1'

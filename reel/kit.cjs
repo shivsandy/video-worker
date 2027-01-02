@@ -29,6 +29,7 @@ function prepare(story,kit,planning=false){
  if(kit==null)return
  if(typeof kit!=='object'||Array.isArray(kit)||JSON.stringify(kit).length>524288)fail('Use an asset kit under 512 KiB including base64.')
  const {files=[],research=[],policy='wait'}=kit
+ if(policy!=='wait'&&process.env.REEL_ALLOW_BASIC_VOICE!=='1')fail('Fresh assistant assets are required; fallback to built-in assets is disabled.')
  if(!Array.isArray(files)||files.length>48||!Array.isArray(research)||research.length>8||!['wait','fallback'].includes(policy))fail('Invalid asset kit.')
  const sources=research.map(r=>{
   if(!r||typeof r.fact!=='string'||!r.fact.trim()||r.fact.length>500||typeof r.source!=='string'||r.source.length>500||!URL.canParse(r.source)||new URL(r.source).protocol!=='https:'||new URL(r.source).username||new URL(r.source).password)fail('Supply a short fact and public HTTPS source.')
@@ -139,12 +140,12 @@ module.exports={prepare,receipt,restore,pack,background}
 
 function attach(story,input,planning=false){
  if(/\b(?:no|without) (?:background )?music\b/i.test(input.prompt||''))story.muteScore=true
- if(input.asset_kit==null)return
+ if(input.asset_kit==null){if(planning||process.env.REEL_ALLOW_BASIC_VOICE==='1')return;fail('Supply fresh assistant-generated character, environment, voice, music and sound assets for this request.')}
  const kit=prepare(story,input.asset_kit,planning)
  const cast=[...new Map(story.shots.flatMap(s=>(s.cast||[]).map(c=>[c.id,c]))).values()]
  const b=require('./creative.cjs').blueprint({renderer:input.renderer,prompt:input.prompt},{prompt:String(input.prompt||'')},story,cast,[])
  const result=receipt(b,kit,story)
- if(!planning&&!result.ready)fail('Assets pending. Resume plan_pixel_story with missing files or explicitly choose the fallback policy.')
+ if(!planning&&!result.ready)fail('Fresh assistant assets are missing. Request the missing assets from the connected assistant before rendering.')
  if(planning)restore(story)
  return result
 }

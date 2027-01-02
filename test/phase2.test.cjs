@@ -21,7 +21,10 @@ test('frame reuse matches independent frames and quality has correct timing',()=
  assert.equal(snapshot({status:'done',expires_at:100},100).status,'expired')
  assert.equal(snapshot({status:'done'},100).status,'done')
 })
-test('two simultaneous voices, repeated dialogue shared, failed lines never use basic speech by default',async()=>{
+test('two simultaneous voices, repeated dialogue shared, failed lines never use basic speech by default',async t=>{
+ const prior=process.env.REEL_ALLOW_BASIC_VOICE
+ process.env.REEL_ALLOW_BASIC_VOICE=''
+ t.after(()=>{if(prior===undefined)delete process.env.REEL_ALLOW_BASIC_VOICE;else process.env.REEL_ALLOW_BASIC_VOICE=prior})
  const sample=execFileSync(require('@ffmpeg-installer/ffmpeg').path,['-loglevel','error','-f','lavfi','-i','sine=frequency=400:duration=0.3','-f','mp3','pipe:1'])
  let current=0,max=0,requests=0
  class Voice{
@@ -78,10 +81,19 @@ test('four roles keep distinct male and female voices for the same sentence',asy
  assert.deepEqual(cast.map(c=>c.voice),['Jenny','Guy','Aria','Christopher'].map(v=>'en-US-'+v+'Neural'))
  const shots=require('../reel/plan.cjs').plan({...board,shots:board.scenes}).shots
  assert.deepEqual(shots.map(s=>s.voice),cast.map(c=>c.voice))
+ // Verify the four speaker routes with short, deterministic PCM-backed MP3 fixtures.
+ // Slow offline meSpeak synthesis belongs to the dedicated audio QA workflow.
  const env=process.env
- process.env={...env,REEL_OFFLINE:'1',REEL_ALLOW_BASIC_VOICE:'1',KOKORO_DIR:'',PIPER_BIN:'',VERCEL:''}
+ process.env={...env,REEL_OFFLINE:'',REEL_ALLOW_BASIC_VOICE:'',KOKORO_DIR:'',PIPER_BIN:'',VERCEL:''}
  t.after(()=>{process.env=env})
- const parts=await narrate({shots})
+ const mp3=new Map()
+ for(const [i,voice] of cast.entries())mp3.set(voice.voice,execFileSync(require('@ffmpeg-installer/ffmpeg').path,
+  ['-v','error','-f','lavfi','-i','sine=frequency='+String(300+i*110)+':duration=0.2','-f','mp3','pipe:1']))
+ class FixtureVoice{
+  constructor(settings){this.voice=settings.voice}
+  async *streamAudio(){yield mp3.get(this.voice)}
+ }
+ const parts=await narrate({shots},null,FixtureVoice)
  assert.equal(new Set(parts.map(p=>require('node:crypto').createHash('sha256').update(p.audio).digest('hex'))).size,4)
 })
 test('prompt roles are respected when a woman speaks first',()=>{

@@ -38,19 +38,9 @@ async function readJob(id){
  return record
 }
 function speechCache(job){
- return async(key,load,legacy)=>{
-  const file='speech/v2/'+key+'.json'
-  try{
-   const cached=await readJson(file)||(job.root_id&&legacy!==undefined&&await readJson('speech/'+job.root_id+'/'+legacy+'.json'))
-   if(cached)return cached
-  }catch{console.warn('Speech checkpoint unavailable',job.job_id)}
-  const part=await load()
-  try{
-   await put(file,JSON.stringify(part),{...store(),contentType:'application/json',
-    ttlDays:1,addRandomSuffix:false,allowOverwrite:false})
-  }catch{console.warn('Speech checkpoint skipped',job.job_id)}
-  return part
- }
+ // A render may retry from its own persisted input, but no speech is read
+ // from or written to a cross-job cache. Never share another job's audio.
+ return async(_key,load)=>load()
 }
 async function signed(job){
  if(job.status!=='done')return job
@@ -142,9 +132,11 @@ async function run(job,story,art,etag){
    const fields=progress(job,frames,started)
    if(frames===job.total_frames)Object.assign(fields,{stage:'encoding',estimated_remaining_seconds:null})
    await update(fields)
-  },job.input?speechCache(job):undefined,story.cache_scenes?require('../reel/cache.cjs').cache(store(),timings):null,update)
+  },job.input?speechCache(job):undefined,null,update)
   if(job.frames_completed!==job.total_frames||!fs.statSync(path.join(dir,'reel.mp4')).size)
    throw Error('Incomplete video export')
+  story.qualityReport=require('../reel/quality-gates.cjs').postflight(story,story.verification,fs.statSync(path.join(dir,'reel.mp4')).size)
+  if(!story.qualityReport.passed)throw Error('Quality verification failed: '+story.qualityReport.issues.join('; '))
   const encoded=Date.now()
   timings.video_ms=encoded-started
   await update({stage:'uploading',progress:95})
@@ -156,7 +148,7 @@ async function run(job,story,art,etag){
   const expires_at=Date.now()+lifetime
   // Allow the final metadata write to finish before sweeping by upload time.
   if(process.env.VERCEL==='1')await retryTransient(()=>schedule(expires_at+2000))
-  result={...job,status:'done',stage:'done',progress:100,render_ms:Date.now()-(job.started||job.created),queue_ms:(job.started||job.created)-job.created,format:'mp4',expires_at,timings,verification:story.verification,audio:story.audioReport,warning:story.voiceWarning,
+  result={...job,status:'done',stage:'done',progress:100,render_ms:Date.now()-(job.started||job.created),queue_ms:(job.started||job.created)-job.created,format:'mp4',expires_at,timings,verification:story.verification,quality_report:story.qualityReport,audio:story.audioReport,warning:story.voiceWarning,
    bytes:fs.statSync(path.join(dir,'reel.mp4')).size}
  }catch(e){
   if(uploaded)try{await del([uploaded,uploaded.replace(/\.mp4$/,'.srt')],store())}catch{console.warn('Partial upload expires automatically',job.job_id)}
@@ -194,7 +186,7 @@ async function prepare(body){
   require('../reel/kit.cjs').attach(story,body.story)
   const quality=body.story.quality??'standard'
   profile(quality)
-  if(body.story.cache_scenes===true&&story.mode==='procedural'&&!body.art)story.cache_scenes=true
+  // Cross-session scene caching is forbidden; always render new frames.
   if(quality!=='standard')story.quality=quality
   if(body.request_id!=null&&(typeof body.request_id!=='string'||!/^[a-zA-Z0-9_-]{1,96}$/.test(body.request_id)))
    throw new InputError('Invalid request_id. Use letters, digits, hyphens or underscores.')
