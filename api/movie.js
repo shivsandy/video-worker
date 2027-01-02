@@ -116,6 +116,7 @@ async function resume(id){
 async function run(job,story,art,etag){
  let dir,result,uploaded
  try{
+  require('../reel/kit.cjs').restore(story)
   dir=fs.mkdtempSync(path.join(os.tmpdir(),'movie-'))
   let pixels=0
   for(const id of new Set(story.shots.filter(s=>!s.procedural).map(s=>s.location))){
@@ -191,6 +192,7 @@ async function prepare(body){
  }else{
   if(body.story&&!require('../reel/creative.cjs').renderer(body.story).ready)throw new InputError('Only 2d export is available. Plan with plan_pixel_story or explicitly choose renderer 2d for an adaptation.')
   story=plan(body.story,body.art)
+  require('../reel/kit.cjs').attach(story,body.story)
   const quality=body.story.quality??'standard'
   profile(quality)
   if(body.story.cache_scenes===true&&story.mode==='procedural'&&!body.art)story.cache_scenes=true
@@ -226,7 +228,7 @@ async function prepare(body){
   current_scene:1,total_scenes:story.shots.length,duration:story.duration,mode:story.mode,
   scenes:story.shots.map(({start,duration,location,action,camera})=>({start,duration,location,action,camera}))}
  // Never persist arbitrary user artwork or expose the private storyboard in responses.
- if(!body.art)job.input=structuredClone(story)
+ if(!body.art)job.input=require('../reel/kit.cjs').pack(story)
  if(!lease)Object.assign(job,{status:'queued',stage:'queued',progress:0})
  if(automatic)Object.assign(job,{queue_mode:'automatic',delivery_id:job.asset_id,queue_until:job.created+queue.queueMs,attempts:0})
  // Publish before exposing a queued record. Losing the storage acknowledgement

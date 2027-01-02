@@ -88,6 +88,7 @@ function inspect(operation,input={}){
  const board=planning?(input.scenes!=null?require('./creative.cjs').authored(input):draft(input,warnings)):input
  const quality=input.quality??'standard',p=profile(quality)
  const story=plan({...board,speech_engine:input.speech_engine,shots:board.scenes})
+ const assets=require('./kit.cjs').attach(story,{...input,prompt:board.prompt},planning)
  const frames=story.duration*p.fps
  const estimate={frames,estimated_seconds:Math.ceil(2+story.duration*({preview:.18,standard:.45,cinematic:.85}[quality])),reserved_bytes:estimatedBytes(p.kbps,story.duration)+(input.cache_scenes===true&&story.mode==="procedural"?8000000:0)}
  if(operation==='estimate_render_cost')return estimate
@@ -106,6 +107,11 @@ function inspect(operation,input={}){
  for(const m of combat)if(m.outcome==='missed')warnings.push('Scene '+m.scene+' at '+m.at+'s: '+m.actor+' missed '+m.target+'.')
  const cast=require('./voices.cjs').assign(board.characters||[])
  const blueprint=planning?require('./creative.cjs').blueprint(input,board,story,cast,warnings):undefined
- return {valid:true,blueprint,combat,warnings,estimate,direction:board.direction,storyboard:{...(input.renderer?{renderer:input.renderer}:{}),...(input.speech_engine?{speech_engine:input.speech_engine}:{}),prompt:board.prompt,mode:story.mode,duration:story.duration,quality,characters:cast,scenes:board.scenes||story.shots.map(({duration,location,action,camera,subtitle})=>({duration,location,action,camera,subtitle}))}}
+ if(assets&&blueprint){
+  blueprint.asset_requests=assets.requests
+  if(!assets.ready)blueprint.next_step='Pause before rendering. Supply missing assets or approve fallbacks, then plan again.'
+  if(assets.requests.some(r=>r.state==='fallback'))warnings.push('Using fallback assets. Review the asset list before rendering.')
+ }
+ return {valid:true,assets,blueprint,combat,warnings,estimate,direction:board.direction,storyboard:{...(input.asset_kit?{asset_kit:{policy:"wait"}}:{}),...(input.renderer?{renderer:input.renderer}:{}),...(input.speech_engine?{speech_engine:input.speech_engine}:{}),prompt:board.prompt,mode:story.mode,duration:story.duration,quality,characters:cast,scenes:board.scenes||story.shots.map(({duration,location,action,camera,subtitle})=>({duration,location,action,camera,subtitle}))}}
 }
 module.exports={inspect}

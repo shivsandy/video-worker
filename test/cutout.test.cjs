@@ -71,3 +71,16 @@ test('preview and storyboard validation accept cutouts without dropping their so
  assert.equal(inspect('validate_storyboard',args).storyboard.characters[0].sprite,actor.sprite)
  assert.equal(PNG.sync.read(Buffer.from(inspect('preview_scene',args).png,'base64')).width,360)
 })
+
+test('assistant views produce voxel runs and share one queued sprite across shots',()=>{
+ const {attach,pack,restore}=require('../reel/kit.cjs')
+ const story=plan({prompt:'A walk',mode:'procedural',duration:15,characters:[{id:'sky'}],shots:[{location:'room',action:'walk',duration:8},{location:'room',action:'walk',duration:7}]})
+ const kit={files:['front','side','back'].map(view=>({kind:'character',subject:'sky',view,data:costume()}))}
+ const receipt=attach(story,{asset_kit:kit,prompt:'A walk'},true)
+ assert.ok(receipt.models[0].spans.length>100)
+ assert.equal(receipt.requests.find(r=>r.kind==='character').state,'supplied')
+ const copy=JSON.parse(JSON.stringify(pack(story)))
+ assert.equal(copy.sprites.length,1)
+ restore(copy)
+ for(const shot of copy.shots)assert.equal(shot.cast[0].sprite,actor.sprite)
+})

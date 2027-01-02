@@ -33,6 +33,21 @@ async function run(){
   assert.equal(plan.blueprint.renderer.ready,false)
   assert.equal((await call({story:{...plan.storyboard,shots:plan.storyboard.scenes}})).error_code,'INVALID_INPUT')
   assert.equal(rows.size,0)
+  const fixture=fixtures[0]
+  const blocked=await call({story:{...fixture,shots:fixture.scenes,asset_kit:{policy:'wait'}}})
+  assert.equal(blocked.error_code,'INVALID_INPUT')
+  assert.equal(rows.size,0)
+  // Exercise the supplied voice path with real offline fixture speech.
+  const {PNG}=require('pngjs')
+  const sky=new PNG({width:90,height:160})
+  sky.data.fill(Buffer.from([30,120,190,255]))
+  const files=[{kind:'environment',subject:'room',data:PNG.sync.write(sky).toString('base64')}]
+  for(const [line,d] of fixture.scenes[0].dialogue.entries()){
+   const [part]=await require('../reel/speech.cjs').narrate({shots:[{subtitle:d.text,duration:5}]})
+   const data=execFileSync(require('@ffmpeg-installer/ffmpeg').path,['-v','error','-f','f32le','-ar','48000','-ac','1','-i','pipe:0','-ar','16000','-f','s16le','pipe:1'],{input:part.audio}).toString('base64')
+   files.push({kind:'voice',subject:d.speaker,line,data})
+  }
+  fixtures.push({...fixture,name:'supplied',request_id:'supplied-kit',asset_kit:{policy:'fallback',files}})
   for(const f of fixtures){
    const story={...f,shots:f.scenes}
    const start=Date.now(),job=await call({story,request_id:f.request_id,async:true})
@@ -56,6 +71,10 @@ async function run(){
    assert.ok(Math.abs(done.expires_at-done.updated-2700000)<10000)
    assert.equal(tasks.length,fixtures.indexOf(f)+1)
    assert.ok(![...rows.keys()].some(k=>k.startsWith('leases/')))
+   if(f.name==='supplied'){
+    assert.deepEqual(done.audio.providers,['supplied'])
+    assert.ok(!rows.get('jobs/'+job.job_id+'.json').data.toString().includes(files[1].data))
+   }
    if(f.name==='long'){assert.equal(done.audio.lines,6);assert.equal(+video.nb_frames,2700)}
    assert.equal(media[1].days,1)
    assert.equal(captions[1].days,1)

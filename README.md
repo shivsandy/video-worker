@@ -147,7 +147,19 @@ Use get_pixel_reel with the original job_id. If a session only exposes generate_
 
 Call `plan_pixel_story` with an English prompt. It returns a renderable storyboard separately from an advisory production blueprint. No model call, upload, Blob write or background callback occurs during planning. The connected assistant supplies creative writing and research where available. Studio alone uses the local rule-based draft.
 
-1. Inspect `blueprint.questions` and `asset_requests`. Gather supported cast palettes, references, voice and sound requirements in the client first. Keep raw media outside the planning request. Binary voice, model and music transfer are future work. Report unavailable assets and any procedural fallback.
+1. Inspect `blueprint.questions` and `asset_requests`. Gather supported cast palettes, references, voice and sound requirements in the client first. Use the asset kit below to check media before submission. Report unavailable assets and any procedural fallback.
 2. Refine the screenplay with the original prompt, cast, optional roles (id, goal, temperament, relationship) and scenes. Roles guide the assistant and are not included in render jobs. Submit all scene durations or none. Dialogue and sound cues use scene-relative seconds. Sound cues describe intended action onsets, not measured contact frames.
 3. Check `blueprint.renderer.ready`. Only 2D currently exports. For 3D or 2.5D requests, stop after planning unless the user accepts an adaptation and you explicitly set `renderer` to `2d`. Validate and submit only the returned storyboard. Score directions and asset requests do not change the existing mixer.
 4. Download the MP4 and captions within 45 minutes of completion. Existing jobs retain their recorded deadlines. Link expiry is enforced independently of queued storage deletion, which can run later. The storage provider's day-based TTL is a backup.
+
+## Assistant asset kits
+
+Start with `plan_pixel_story` and `"asset_kit":{"policy":"wait"}`. Gather the requested files using the connected assistant's available tools. Studio also imports files and saves a reusable JSON kit locally. The server never calls an assistant or downloads a source URL. The assistant must review the sources and integrate facts into dialogue. Research accepts up to eight `{fact,source}` records with HTTPS URLs. Source validation only checks syntax.
+
+Send the same kit on each call. Inspect `assets.requests` for missing subjects and global zero-based voice lines. Re-plan with the revised kit until `assets.ready`. Planning writes nothing, and returned storyboards contain an empty wait placeholder instead of duplicating media. Replace it with the actual kit before validation and rendering. Choose fallback only with approval. Clients without kits retain existing local behavior.
+
+- Up to 48 files and 512 KiB total JSON, including base64. Each file needs kind, subject and data.
+- Character subject is the actor ID. Supply a transparent upright front PNG and optional aligned side and back views using view. Only front drives the current rig. The 16 × 32 × 16 silhouette approximation returns spans of x, y, start depth, length and RGB integer. It is planning geometry.
+- Environment subject is a procedural location. Use a 9:16 PNG. PNG limits are 48 KiB each, 512 × 1024, 8-bit noninterlaced.
+- Audio is mono signed PCM16LE at 16 kHz, 0.05–10 seconds. Studio converts browser-supported recordings. Voice uses speaker ID or narrator and line. Sound uses effect name and absolute start time at in seconds. Music uses subject “original score” and loops. Only use authorized assets.
+- Private job input keeps compact render data for queue recovery. Completed jobs drop the input. Existing 45-minute export retention applies. Saved local kits remain under your control.

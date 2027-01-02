@@ -264,6 +264,7 @@ function person(b,p,ch,t,shot,index){
 }
 function scene(shot){
  const {bg,mid,city,room,ground}=environment(shot)
+ require('./kit.cjs').background(shot,bg,widthPx,heightPx)
  const scratch=Buffer.allocUnsafe(bg.length),cols=new Int32Array(widthPx)
  const cast=shot.cast?.length||shot.explicitCast?shot.cast:Array.from({length:['talk','clash','standoff','finisher','transform','punch','kick'].includes(shot.action)?2:1},(_,i)=>({id:'default'+i}))
  const directed=director.modes.includes(shot.camera)

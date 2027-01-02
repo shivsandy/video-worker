@@ -31,7 +31,11 @@ async function mix(plan,dir,checkpoint,stage){
   last=Date.now()
   await stage({stage:'audio',audio_lines_completed:done,audio_lines_total:total,progress:5+Math.floor(9*done/total)})
  }
- const parts=segments.length?await narrate({...plan,shots:segments},checkpoint,undefined,audioProgress):[]
+ const media=require('./media.cjs').tracks(plan)
+ const missing=segments.filter((_,i)=>!media.voices.has(i))
+ const generated=missing.length?await narrate({...plan,shots:missing},checkpoint,undefined,audioProgress):[]
+ let next=0
+ const parts=segments.map((_,i)=>media.voices.get(i)||generated[next++])
  if(parts.some(p=>p?.fallback))report.add('Kokoro unavailable. Entire cast rendered with Edge and estimated mouth timing.')
  const local=new Set(),fps=require('./profiles.cjs').profile(plan.quality).fps
  const cast=new Map()
@@ -43,7 +47,7 @@ async function mix(plan,dir,checkpoint,stage){
   const shot=plan.shots[line.index]
   if(!parts[i])throw Error('Missing dialogue in scene '+(line.index+1))
   const provider=parts[i].engine||(parts[i].offline?'basic':'edge')
-  const voice=line.voice==='en-US-DavisNeural'?'en-US-ChristopherNeural':
+  const voice=provider==='supplied'?'recording':line.voice==='en-US-DavisNeural'?'en-US-ChristopherNeural':
    line.voice||(provider==='edge'&&process.env.REEL_VOICE)||'en-US-AriaNeural'
   const speaker=line.speaker||'Narrator'
   const key=JSON.stringify([speaker,provider,voice])
@@ -108,10 +112,10 @@ async function mix(plan,dir,checkpoint,stage){
    const block=Math.floor(j/480),pan=pans[block],speech=audio[j]
    const fade=Math.min(1,t*3,(plan.duration-t)*2)
    const room=Math.min(1,u*25,(shot.duration-u)*25)
-   const score=music*gain[block],weather=ambience(u,noise,low)
+   const score=(plan.muteScore?0:media.score?media.score[j%media.score.length]*.15:music)*gain[block],weather=ambience(u,noise,low)
    if(Math.abs(speech)>.005){voiceEnergy+=speech*speech;scoreEnergy+=score*score}
    const bed=room*(fx+weather+foley(u,noise,low))
-   const center=score+bed+strike+contact
+   const center=score+bed+strike+contact+(media.fx?.[j]||0)
    const side=.23*score*sin(.8*t)+room*(.15*weather+.004*low)+strike*.18*((index%2)*2-1)
    output[j*2]=Math.tanh(speech*Math.sqrt(1-pan)+(center-side)*fade)
    output[j*2+1]=Math.tanh(speech*Math.sqrt(1+pan)+(center+side)*fade)
