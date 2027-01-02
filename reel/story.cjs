@@ -5,7 +5,7 @@ const {profile}=require('./profiles.cjs')
 const {estimatedBytes}=require('./admission.cjs')
 const {settings,interactions,accessories,views}=require('./stage.cjs')
 const locations=[...settings,...places,'city','street','room','kitchen']
-const catalog={capabilities:{renderers:['2d','2.5d','3d','stylized3d'],depth:'voxel and rounded mesh rendering',blender:{backend:'local',engines:['workbench','eevee','cycles'],cloud:false},automatic_assets:['procedural','battle','reel'],speech:['kokoro','edge','auto'],seconds:[15,90],max_scenes:18,scene_regeneration:'plan_pixel_story.regenerate_scene',persistent_asset_cache:false},interactions,accessories,views,characters,props,locations,actions}
+const catalog={capabilities:{renderers:['2d','2.5d','3d','stylized3d'],depth:'voxel and rounded mesh rendering',blender:{backend:'local',engines:['workbench','eevee','cycles'],styles:['classic','feature','realistic'],advanced_engine:'cycles',cloud:false,limitations:'Procedural stylized characters; realistic materials are not photorealistic human animation.'},automatic_assets:['procedural','battle','reel'],speech:['kokoro','edge','auto'],seconds:[15,90],max_scenes:18,scene_regeneration:'plan_pixel_story.regenerate_scene',persistent_asset_cache:false},interactions,accessories,views,characters,props,locations,actions}
 const fail=message=>{throw new InputError(message)}
 function draft(input,warnings){
  const prompt=input.prompt

@@ -8,6 +8,9 @@ from mathutils import Matrix, Vector
 
 manifest, output, engine, width, height, fps, start, end = sys.argv[sys.argv.index("--") + 1:]
 width, height, fps, start, end = map(int, (width, height, fps, start, end))
+with open(os.path.join(output, "settings.json")) as config:
+    settings = json.load(config)
+advanced = settings["materials"]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 s = bpy.context.scene
 s.render.engine = {"workbench": "BLENDER_WORKBENCH", "eevee": "BLENDER_EEVEE_NEXT", "cycles": "CYCLES"}[engine]
@@ -22,8 +25,10 @@ s.world.use_nodes = True
 s.world.node_tree.nodes["Background"].inputs[0].default_value = (.19, .25, .38, 1)
 s.world.node_tree.nodes["Background"].inputs[1].default_value = .65
 if engine == "cycles":
-    s.cycles.samples = 12
-    s.cycles.use_denoising = os.environ.get("BLENDER_DENOISE") == "1"
+    s.cycles.samples = settings["samples"]
+    s.cycles.max_bounces = 5 if settings["samples"] <= 4 else 8
+    s.cycles.use_adaptive_sampling = True
+    s.cycles.use_denoising = settings["denoise"]
 if engine == "workbench":
     s.display.shading.light = "STUDIO"
     s.display.shading.color_type = "MATERIAL"
@@ -32,8 +37,9 @@ if engine == "workbench":
     s.display.render_aa = "OFF"
 s.view_settings.view_transform = "AgX"
 
-def mat(tint):
-    if tint not in materials:
+def mat(tint, role="solid"):
+    key = (tint, role)
+    if key not in materials:
         m = bpy.data.materials.new(hex(tint))
         rgba = tuple(((tint >> k & 255) / 255) ** 2.2 for k in (16, 8, 0)) + (1,)
         m.diffuse_color = rgba
@@ -41,8 +47,34 @@ def mat(tint):
         bsdf = m.node_tree.nodes.get("Principled BSDF")
         bsdf.inputs["Base Color"].default_value = rgba
         bsdf.inputs["Roughness"].default_value = .68
-        materials[tint] = m
-    return materials[tint]
+        if advanced:
+            nodes, links = m.node_tree.nodes, m.node_tree.links
+            if role == "skin":
+                bsdf.inputs["Subsurface Weight"].default_value = .12
+                bsdf.inputs["Roughness"].default_value = .46
+            elif role == "water":
+                bsdf.inputs["Roughness"].default_value = .16
+                bsdf.inputs["Metallic"].default_value = .28
+                bsdf.inputs["IOR"].default_value = 1.333
+            elif role == "fabric":
+                bsdf.inputs["Sheen Weight"].default_value = .23
+            if role in ("terrain", "fabric", "hair", "water"):
+                noise = nodes.new("ShaderNodeTexNoise")
+                noise.inputs["Scale"].default_value = {"terrain": 5, "fabric": 95, "hair": 25, "water": 8}[role]
+                noise.inputs["Detail"].default_value = 3
+                bump = nodes.new("ShaderNodeBump")
+                bump.inputs["Strength"].default_value = .25
+                bump.inputs["Distance"].default_value = .025
+                links.new(noise.outputs["Fac"], bump.inputs["Height"])
+                links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
+                if role == "terrain":
+                    ramp = nodes.new("ShaderNodeValToRGB")
+                    ramp.color_ramp.elements[0].color = tuple(v*.55 for v in rgba[:3])+(1,)
+                    ramp.color_ramp.elements[1].color = tuple(min(1,v*1.45) for v in rgba[:3])+(1,)
+                    links.new(noise.outputs["Fac"], ramp.inputs["Fac"])
+                    links.new(ramp.outputs["Color"], bsdf.inputs["Base Color"])
+        materials[key] = m
+    return materials[key]
 
 materials = {}
 meshes = {}
@@ -50,7 +82,7 @@ for shape in ("box", "round", "head"):
     if shape == "box":
         bpy.ops.mesh.primitive_cube_add(size=1)
     else:
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, radius=.5)
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=settings["detail"], ring_count=max(10,settings["detail"]//2), radius=.5)
     obj = bpy.context.object
     if shape != "box":
         power = .48 if shape == "head" else .72
@@ -81,11 +113,25 @@ camera.data.clip_end = 100
 camera.data.sensor_fit = "HORIZONTAL"
 camera.data.lens = camera.data.sensor_width*1.37
 camera.data.dof.use_dof = engine != "workbench"
-camera.data.dof.aperture_fstop = 8
+camera.data.dof.aperture_fstop = settings["aperture"]
 pool = []
+if settings["fog"] > 0:
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0,0,4))
+    atmosphere = bpy.context.object
+    atmosphere.scale = (28,28,10)
+    fog = bpy.data.materials.new("Atmospheric scattering")
+    fog.use_nodes = True
+    nodes = fog.node_tree.nodes
+    nodes.clear()
+    volume = nodes.new("ShaderNodeVolumeScatter")
+    volume.inputs["Density"].default_value = settings["fog"]
+    volume.inputs["Anisotropy"].default_value = .2
+    fog.node_tree.links.new(volume.outputs["Volume"], nodes.new("ShaderNodeOutputMaterial").inputs["Volume"])
+    atmosphere.data.materials.append(fog)
+
 def convert(v):
     return Vector((v[0],-v[2],v[1]))
-def place(i, item):
+def place(i, item, role="solid"):
     x,y,z,w,h,d,tint,*rest = item
     shape = rest[2] if len(rest)>2 and rest[2] in meshes else "box"
     mesh = meshes[shape]
@@ -97,7 +143,7 @@ def place(i, item):
     if o.data != mesh: o.data = mesh
     if not mesh.materials: mesh.materials.append(mat(tint))
     o.material_slots[0].link = "OBJECT"
-    o.material_slots[0].material = mat(tint)
+    o.material_slots[0].material = mat(tint,role)
     o.hide_render = False
     o.location = (x/100,-z/100,y/100)
     o.scale = (w/100,d/100,h/100)
@@ -115,8 +161,13 @@ with open(manifest, encoding="utf8") as stream:
         target = os.path.join(output, f"{index:06d}.png")
         if os.path.isfile(target) and os.path.getsize(target)>0: continue
         f = json.loads(line)
-        boxes = f["boxes"] + [[0,-3,0,5000,6,5000,0x526c61]]
-        for i,box in enumerate(boxes): place(i,box)
+        water = f["location"] in ("river","waterfall","beach") and advanced
+        boxes = f["boxes"] + [[0,-3,0,5000,6,5000,0x526c61 if not water else 0x286a83]]
+        for i,box in enumerate(boxes):
+            role = "terrain" if i < f["baseCount"] or i == len(boxes)-1 else "fabric"
+            if i == len(boxes)-1 and water: role = "water"
+            if i >= f["baseCount"] and len(box)>9 and box[9]=="head": role = "skin"
+            place(i,box,role)
         for o in pool[len(boxes):]: o.hide_render = True
         cam = f["camera"]
         angle,pitch,r = cam["angle"],cam["pitch"],cam["d"]/100

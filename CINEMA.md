@@ -94,3 +94,21 @@ Use river, canyon or waterfall alongside existing settings. Harbor has moving wa
 ```
 
 Use the same location and seed (integer 0–65535, default 0) to share fixtures and inherit the last lighting when the next shot omits it. Use wind −1 to 1 and intensity 0 to 2. Explicit effects select precipitation. Lamp and gate each have one switch per site. The first use places the switch beside the actor. It appears in earlier shots, initially off or closed. Later presses toggle it in place. Allow 0.4 seconds before and 0.5 seconds after each press. One press per shot. Use a standing jointed actor within 24–54 stage units, idle, talking, gesturing or in standoff without moves, other interactions or keyframes. A gate is a background fixture, not a physical barrier. World geometry is stylized 2D. Cache v11 accounts for film time where animation depends on it.
+
+### Phase 3: local Cycles quality profiles
+
+Export a custom storyboard from the Studio, then run
+`node tools/blender-export.cjs storyboard.json empty-output cycles`.
+The optional `blender_options` object accepts `style` (classic, feature,
+realistic), `denoise` and `atmosphere` (booleans). Preview uses four samples
+for advanced styles; standard/cinematic use 24 or 48 samples. The profiles
+add more detailed meshes, skin subsurface scattering, fabric sheen,
+procedural bump and terrain variation, water-like reflective surfaces,
+depth of field and optional volumetric scattering. No paid API, remote
+render farm or reused asset kit is needed. Cycles runs on the local CPU.
+Denoising requires a supported Blender build. This is not physically
+simulated hair, cloth, water or anatomically realistic human animation.
+Visual QA decodes the finished export and reports long black/static
+intervals, alongside the exact frame, audio-clock and subtitle checks.
+Independent frame ranges can be rendered using BLENDER_WORKERS=2; retries
+reuse only that invocation's frames. Job-local intermediate files are removed.

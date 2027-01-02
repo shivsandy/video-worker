@@ -1,0 +1,16 @@
+const test=require('node:test'),assert=require('node:assert/strict')
+const {options,stageFrame}=require('../tools/blender-quality.cjs'),{parse}=require('../tools/blender-visual-qa.cjs')
+test('advanced local presets are bounded and require Cycles',()=>{
+ assert.equal(options({style:'feature'},'preview').samples,4)
+ assert.equal(options({style:'realistic',atmosphere:false},'cinematic').fog,0)
+ assert.equal(options({style:'realistic'},'cinematic').samples,48)
+ assert.throws(()=>options({style:'feature'},'preview','eevee'),/Cycles/)
+ assert.throws(()=>options({style:'feature',samples:10000}),/Unknown/)
+ assert.throws(()=>options({denoise:'true'}),/boolean/)
+})
+test('manifest preserves scene context and visual QA flags detected intervals',()=>{
+ assert.equal(stageFrame({boxes:[]},{location:'river'},2).baseCount,2)
+ assert.deepEqual(parse('black_duration:2.3\nfreeze_duration:3.1',15).warnings,['Black interval detected','Static interval detected; review intentional holds'])
+ assert.equal(parse('',15).warnings.length,0)
+ assert.equal(parse('freeze_start: 10.5',15).longest_freeze_seconds,4.5)
+})
