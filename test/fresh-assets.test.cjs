@@ -1,7 +1,7 @@
 const test=require('node:test')
 const assert=require('node:assert/strict')
 const {attach,prepare}=require('../reel/kit.cjs')
-test('production rejects render without fresh assistant assets',()=>{
+test('invalid empty story cannot bypass asset validation',()=>{
  const old=process.env.REEL_ALLOW_BASIC_VOICE
  delete process.env.REEL_ALLOW_BASIC_VOICE
  try{
@@ -19,4 +19,22 @@ test('cross-job speech is never cached or read from previous sessions',async()=>
  assert.match(src,/return async\(_key,load\)=>load\(\)/)
  assert.doesNotMatch(src,/speech\/v2\//)
  assert.match(src,/await render\([\s\S]*?null,update\)/)
+})
+
+test('same prompt creates independent designs, retries reproduce only their own',()=>{
+ const {generate}=require('../reel/kit.cjs')
+ const make=id=>{
+  const story={mode:'procedural',shots:[0,1].map(()=>({location:'garden',cast:[{id:'lea'}]}))}
+  attach(story,{prompt:'garden'})
+  assert.equal(story.generateFresh,true)
+  generate(story,id)
+  assert.deepEqual(story.shots[0],story.shots[1])
+  assert.equal(story.media,undefined)
+  return story
+ }
+ const a=make('a'),b=make('b')
+ assert.deepEqual(make('a'),a)
+ assert.notDeepEqual(a.shots[0].cast,b.shots[0].cast)
+ assert.notEqual(a.shots[0].environment.seed,b.shots[0].environment.seed)
+ assert.notEqual(a.generationSeed,b.generationSeed)
 })
