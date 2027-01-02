@@ -4,7 +4,7 @@ function preflight(story){
  const issues=[],warnings=[]
  const shots=story.shots||[]
  const total=shots.reduce((n,s)=>n+s.duration,0)
- if(!shots.length||total!==story.duration)issues.push('Scene durations do not match the requested runtime')
+ if(!shots.length||!Number.isFinite(total)||Math.abs(total-story.duration)>1e-6)issues.push('Scene durations do not match the requested runtime')
  let cursor=0
  for(const [i,s] of shots.entries()){
   if(!Number.isFinite(s.duration)||s.duration<=0)issues.push('Scene '+(i+1)+' has invalid duration')
@@ -13,7 +13,7 @@ function preflight(story){
   const lines=s.dialogue||[]
   for(const d of lines){
    if(typeof d.text!=='string'||!d.text.trim())issues.push('Scene '+(i+1)+' has empty dialogue')
-   if(d.at!=null&&(d.at<0||d.at>=s.duration))issues.push('Scene '+(i+1)+' has dialogue outside the shot')
+   if(!Number.isFinite(d.at)||!Number.isFinite(d.duration)||d.duration<=0||d.at<0||d.at+d.duration>s.duration+1e-6)issues.push('Scene '+(i+1)+' has dialogue outside the shot')
   }
   if(!s.subtitle&&!lines.length)warnings.push('Scene '+(i+1)+' has no captions or dialogue')
  }

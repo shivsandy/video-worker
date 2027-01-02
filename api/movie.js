@@ -135,6 +135,8 @@ async function run(job,story,art,etag){
   },job.input?speechCache(job):undefined,null,update)
   if(job.frames_completed!==job.total_frames||!fs.statSync(path.join(dir,'reel.mp4')).size)
    throw Error('Incomplete video export')
+  story.qualityReport=require('../reel/quality-gates.cjs').postflight(story,story.verification,fs.statSync(path.join(dir,'reel.mp4')).size)
+  if(!story.qualityReport.passed)throw Error('Quality verification failed: '+story.qualityReport.issues.join('; '))
   const encoded=Date.now()
   timings.video_ms=encoded-started
   await update({stage:'uploading',progress:95})
