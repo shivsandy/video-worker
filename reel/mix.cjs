@@ -36,7 +36,8 @@ async function mix(plan,dir,checkpoint,stage){
  const generated=missing.length?await narrate({...plan,shots:missing},checkpoint,undefined,audioProgress):[]
  let next=0
  const parts=segments.map((_,i)=>media.voices.get(i)||generated[next++])
- if(parts.some(p=>p?.fallback))report.add('Kokoro unavailable. Entire cast rendered with Edge and estimated mouth timing.')
+ if(parts.some(p=>p?.fallback))report.add('Kokoro unavailable. Generated lines rendered with Edge and estimated mouth timing.')
+ const owners=new Map(),providers=new Map()
  const local=new Set(),fps=require('./profiles.cjs').profile(plan.quality).fps
  const cast=new Map()
  for(const shot of plan.shots)if(shot.procedural){
@@ -50,6 +51,13 @@ async function mix(plan,dir,checkpoint,stage){
   const voice=provider==='supplied'?'recording':line.voice==='en-US-DavisNeural'?'en-US-ChristopherNeural':
    line.voice||(provider==='edge'&&process.env.REEL_VOICE)||'en-US-AriaNeural'
   const speaker=line.speaker||'Narrator'
+  if(provider!=='supplied'){
+   const bank=provider+'-'+voice
+   if(owners.has(bank)&&owners.get(bank)!==speaker)report.add('Shared voice for '+owners.get(bank)+' and '+speaker)
+   owners.set(bank,speaker)
+  }
+  if(providers.has(speaker)&&providers.get(speaker)!==provider)report.add('Mixed audio sources for '+speaker)
+  providers.set(speaker,provider)
   const key=JSON.stringify([speaker,provider,voice])
   if(!cast.has(key))cast.set(key,{speaker,provider,voice,lines:0})
   cast.get(key).lines++
@@ -61,7 +69,12 @@ async function mix(plan,dir,checkpoint,stage){
   const len=speech.length/4,start=line.start+.09
   if(shot.camera==='directed')(shot.spans??=[]).push({speaker:line.speaker,delivery:line.delivery,at:line.at+.09,duration:len/rate})
   const starts=require('./dialogue.cjs').wordStarts(line.subtitle,parts[i].words,speech,tempo)
-  pans.fill(line.pan,Math.floor(start*100),Math.ceil((start+len/rate)*100))
+  const {voicePan}=require('./impact-audio.cjs')
+  let pan=voicePan(shot,line,line.at+.09)
+  for(let b=Math.floor(start*100);b<Math.ceil((start+len/rate)*100);b++){
+   pan+=.18*(voicePan(shot,line,b*.01-shot.start)-pan)
+   pans[b]=pan
+  }
   for(let j=0;j<len;j++)audio[Math.round(start*rate)+j]=speech.readFloatLE(j*4)
   if(shot.procedural){
    const first=Math.ceil((line.at+.09)*fps-1e-8),offset=first/fps-(line.at+.09)
@@ -77,54 +90,53 @@ async function mix(plan,dir,checkpoint,stage){
  fs.writeFileSync(dir+'/captions.ass',styled.serialize())
  fs.writeFileSync(dir+'/captions.srt',captions.join('\n\n')+'\n')
  const sound=require('./sound.cjs'),gain=sound.duck(audio)
- let voiceEnergy=0,scoreEnergy=0
- let seed=34,low=0
- const {sin,PI,exp}=Math
- const tone=(hz,t)=>sin(2*PI*hz*t)
- const calm=plan.shots.some(s=>['taj','marble','inlay','commission','foundation','dome'].includes(s.location))
- const step=calm?.52:.39
- const scale=calm?[0,7,14,15,10,7,3,5,12,10,7,2,5,3,7,10]:[0,4,7,14,9,7,4,2,5,9,12,16,11,7,2,4]
+ const scoreEngine=require('./score.cjs'),impactEngine=require('./impact-audio.cjs')
+ const levels=scoreEngine.setup(plan),music=scoreEngine.compose(plan,media.score,levels)
+ let voiceEnergy=0,scoreEnergy=0,seed=34,low=0,footsteps=0,customHits=0
+ const types=new Map()
  for(const shot of plan.shots){
-  const foley=stereo.foley(shot)
-  const ambience=sound.ambience(shot)
-  const hits=(shot.procedural?require('./motion.cjs').impactTimes(shot).map(t=>Math.round(t*rate)):require('./battle.cjs').cues(shot).map(frame=>Math.round(frame*rate/24)))
-  const task=shot.interaction?.kind
-  let impact=-Infinity,index=0
+  const foley=stereo.foley(shot),ambience=sound.ambience(shot,false)
+  const strikes=impactEngine.bus(shot,plan.media?.bindings)
+  const feet=sound.steps(shot)
+  footsteps+=feet.length
+  for(const e of strikes.list){
+   types.set(e.kind,(types.get(e.kind)||0)+1)
+   if(e.replace)customHits++
+  }
+  const task=shot.interaction?.kind,step=sound.surface(shot.location)
+  let foot=0,last=-1
   for(let k=0;k<shot.duration*rate;k++){
    const j=shot.start*rate+k,t=j/rate,u=k/rate
-   const beat=Math.floor(t/step),p=t%step
-   const freq=220*2**(scale[beat%16]/12)
-   const pluck=(tone(freq,p)+.25*tone(2*freq,p))*exp(-6*p)*Math.min(1,100*p)
-   const bass=tone(110,t)+.48*tone(165,t)
-   const music=.039*pluck+.016*bass*(.7+.3*sin(3*t))
    seed=(Math.imul(seed,1664525)+1013904223)>>>0
    const noise=seed/2147483648-1
    low+=.06*(noise-low)
-   const q=u%.84
-   const fx=['marble','foundation','dome','inlay'].includes(shot.location)?
-    (.12*noise+.065*tone(845,q))*exp(-49*q):
-    low*.08*(.6+.4*sin(2*u))+.033*tone(490,u)*exp(-5*u)
-   if(k===hits[index]){impact=u;index++}
-   const strike=u-impact>.4?0:(.24*noise+.35*tone(85,u-impact))*exp(-13*(u-impact))
+   strikes.tick(k,noise,low)
+   if(foot<feet.length&&u>=feet[foot])last=feet[foot++]
+   const walk=u-last<.23?step(u-last,noise,low):0
    const dt=task==='hammer'?(u+3*Math.PI/14)%(2*Math.PI/7):u-shot.duration*.45
-   const contact=task==='stir'?low*.19*(1+sin(5*u)):dt>=0&&dt<.25?
-    task==='hammer'?(.18*noise+.14*tone(760,dt))*exp(-27*dt):task==='crack'?.26*noise*exp(-45*dt):0:0
+   const contact=task==='stir'?low*.19*(1+Math.sin(5*u)):dt>=0&&dt<.25?
+    task==='hammer'?(.18*noise+.14*Math.sin(4775*dt))*Math.exp(-27*dt):task==='crack'?.26*noise*Math.exp(-45*dt):0:0
    const block=Math.floor(j/480),pan=pans[block],speech=audio[j]
    const fade=Math.min(1,t*3,(plan.duration-t)*2)
    const room=Math.min(1,u*25,(shot.duration-u)*25)
-   const score=(plan.muteScore?0:media.score?media.score[j%media.score.length]*.15:music)*gain[block],weather=ambience(u,noise,low)
+   const a=(j%480)/480
+   const duck=gain[block]+((gain[block+1]??gain[block])-gain[block])*a
+   const score=music.sample(j)*levels.music*duck
+   const weather=room*levels.ambience*(ambience(u,noise,low)+.04*low+.0018*noise)*(.62+.38*duck)
    if(Math.abs(speech)>.005){voiceEnergy+=speech*speech;scoreEnergy+=score*score}
-   const bed=room*(fx+weather+foley(u,noise,low))
-   const center=score+bed+strike+contact+(media.fx?.[j]||0)
-   const side=.23*score*sin(.8*t)+room*(.15*weather+.004*low)+strike*.18*((index%2)*2-1)
-   output[j*2]=Math.tanh(speech*Math.sqrt(1-pan)+(center-side)*fade)
-   output[j*2+1]=Math.tanh(speech*Math.sqrt(1+pan)+(center+side)*fade)
+   const fx=levels.effects*(.72+.28*duck)
+   const center=score+weather+fx*(room*foley(u,noise,low)+walk+contact+(media.fx?.[j]||0))
+   const side=.21*score*Math.sin(.8*t)+.13*weather+walk*fx*(foot%2?.15:-.15)
+   output[j*2]=Math.tanh(speech*Math.sqrt(1-pan)+(center-side+fx*strikes.left)*fade)
+   output[j*2+1]=Math.tanh(speech*Math.sqrt(1+pan)+(center+side+fx*strikes.right)*fade)
   }
-  if(hits.length!==index)report.add('Missing impact cue at '+shot.start+'s')
  }
  if(voiceEnergy&&scoreEnergy>voiceEnergy*.25)report.add('Music within 6 dB of dialogue')
  sound.normalize(output,.10,.86)
- plan.audioReport=stereo.validate(output,plan.duration,segments,cues,report)
+ const allowSilent=!segments.length&&plan.muteScore&&!levels.ambience&&!levels.effects
+ plan.audioReport=stereo.validate(output,plan.duration,segments,cues,report,allowSilent)
+ plan.audioReport.mix={levels,moods:music.moods,footsteps,impacts:Object.fromEntries(types),custom_hits:customHits,
+  speech_over_music_db:voiceEnergy&&scoreEnergy?+(10*Math.log10(voiceEnergy/scoreEnergy)).toFixed(1):null}
  plan.captionCount=captions.length
  plan.audioReport.cast=[...cast.values()]
  plan.audioReport.viseme_fps=fps

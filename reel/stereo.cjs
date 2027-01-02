@@ -56,15 +56,15 @@ function foley(shot){
   return sample
  }
 }
-function validate(samples,duration,lines,cues,report){
+function validate(samples,duration,lines,cues,report,allowSilent=false){
  if(samples.length!==duration*rate*2)throw Error('Invalid stereo duration')
- let peak=0,energy=0,side=0
+ let peak=0,energy=0
  for(let i=0;i<samples.length;i+=2){
   const l=samples[i],r=samples[i+1]
   peak=Math.max(peak,Math.abs(l),Math.abs(r))
-  energy+=l*l+r*r;side+=Math.abs(l-r)
+  energy+=l*l+r*r
  }
- if(!Number.isFinite(peak)||peak>=1||!energy||!side)throw Error('Clipped, empty or invalid stereo mix')
+ if(!Number.isFinite(peak)||peak>=1||(!energy&&!allowSilent))throw Error('Clipped, empty or invalid stereo mix')
  let end=0
  for(const [a,b] of cues){
   if(a<end-.001||a>=b||b>duration+.001)throw Error('Invalid subtitle timing')
@@ -78,6 +78,6 @@ function validate(samples,duration,lines,cues,report){
   if(l.speaker&&cast.has(l.speaker)&&cast.get(l.speaker)!==l.voice)report.add('Voice change for '+l.speaker)
   if(l.speaker)cast.set(l.speaker,l.voice)
  }
- return {channels:2,sample_rate:rate,peak_db:+(20*Math.log10(peak)).toFixed(2),rms_db:+(10*Math.log10(energy/samples.length)).toFixed(2),lines:lines.length,warnings:[...report]}
+ return {channels:2,sample_rate:rate,peak_db:!peak?null:+(20*Math.log10(peak)).toFixed(2),rms_db:!energy?null:+(10*Math.log10(energy/samples.length)).toFixed(2),lines:lines.length,warnings:[...report]}
 }
 module.exports={checkLine,events,foley,validate}

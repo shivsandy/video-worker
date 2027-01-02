@@ -74,6 +74,7 @@ async function run(){
    assert.equal(tasks.length,fixtures.indexOf(f)+1)
    assert.ok(![...rows.keys()].some(k=>k.startsWith('leases/')))
    if(f.renderer)assert.equal(done.renderer,f.renderer)
+   if(f.name==='voxel')assert.ok(Object.keys(done.audio.mix.impacts).length)
    if(f.name==='supplied'){
     assert.deepEqual(done.audio.providers,['supplied'])
     assert.ok(!rows.get('jobs/'+job.job_id+'.json').data.toString().includes(files[1].data))

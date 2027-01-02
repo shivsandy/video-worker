@@ -6,7 +6,15 @@ const profiles={
  'en-US-AriaNeural':{gender:'female',variant:'f2',speed:166,pitch:43}
 }
 const voices=Object.keys(profiles)
-function assign(cast){
+function assign(cast,scenes=[]){
+ // Reserve explicit line choices before assigning unvoiced cast members.
+ const preferred=new Map()
+ for(const scene of scenes||[]){
+  for(const cue of [scene,...(Array.isArray(scene?.dialogue)?scene.dialogue:[])]){
+   if(cue?.speaker&&!preferred.has(cue.speaker)&&(voices.includes(cue.voice)||cue.voice==='en-US-DavisNeural'))preferred.set(cue.speaker,cue.voice)
+  }
+ }
+ cast=cast.map(c=>preferred.has(c.id)&&!c.voice?{...c,voice:preferred.get(c.id)}:c)
  const used=new Set(cast.map(c=>c.voice==='en-US-DavisNeural'?'en-US-ChristopherNeural':c.voice))
  const result=cast.map(c=>({...c,gender:c.gender||role(c.id)}))
  for(const c of result.filter(c=>!c.voice).sort((a,b)=>Number(!!b.gender)-Number(!!a.gender))){

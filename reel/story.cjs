@@ -87,7 +87,7 @@ function inspect(operation,input={}){
  const planning=operation==='plan_pixel_story'
  const board=planning?(input.scenes!=null?require('./creative.cjs').authored(input):draft(input,warnings)):input
  const quality=input.quality??'standard',p=profile(quality)
- const story=plan({...board,renderer:input.renderer,speech_engine:input.speech_engine,shots:board.scenes})
+ const story=plan({...board,audio_mix:input.audio_mix,renderer:input.renderer,speech_engine:input.speech_engine,shots:board.scenes})
  const assets=require('./kit.cjs').attach(story,{...input,prompt:board.prompt},planning)
  const frames=story.duration*p.fps
  const estimate={frames,estimated_seconds:Math.ceil(2+(story.renderer?1.65:1)*story.duration*({preview:.18,standard:.45,cinematic:.85}[quality])),reserved_bytes:estimatedBytes(p.kbps,story.duration)+(input.cache_scenes===true&&story.mode==="procedural"?8000000:0)}
@@ -105,13 +105,13 @@ function inspect(operation,input={}){
  }
  const combat=require('./choreography.cjs').review(story.shots)
  for(const m of combat)if(m.outcome==='missed')warnings.push('Scene '+m.scene+' at '+m.at+'s: '+m.actor+' missed '+m.target+'.')
- const cast=require('./voices.cjs').assign(board.characters||[])
+ const cast=require('./voices.cjs').assign(board.characters||[],board.scenes)
  const blueprint=planning?require('./creative.cjs').blueprint(input,board,story,cast,warnings):undefined
  if(assets&&blueprint){
   blueprint.asset_requests=assets.requests
   if(!assets.ready)blueprint.next_step='Pause before rendering. Supply missing assets or approve fallbacks, then plan again.'
   if(assets.requests.some(r=>r.state==='fallback'))warnings.push('Using fallback assets. Review the asset list before rendering.')
  }
- return {valid:true,assets,blueprint,combat,warnings,estimate,direction:board.direction,storyboard:{...(input.asset_kit?{asset_kit:{policy:"wait"}}:{}),...(input.renderer?{renderer:input.renderer}:{}),...(input.speech_engine?{speech_engine:input.speech_engine}:{}),prompt:board.prompt,mode:story.mode,duration:story.duration,quality,characters:cast,scenes:board.scenes||story.shots.map(({duration,location,action,camera,subtitle})=>({duration,location,action,camera,subtitle}))}}
+ return {valid:true,assets,blueprint,combat,warnings,estimate,direction:board.direction,storyboard:{...(story.audio_mix?{audio_mix:story.audio_mix}:{}),...(input.asset_kit?{asset_kit:{policy:"wait"}}:{}),...(input.renderer?{renderer:input.renderer}:{}),...(input.speech_engine?{speech_engine:input.speech_engine}:{}),prompt:board.prompt,mode:story.mode,duration:story.duration,quality,characters:cast,scenes:board.scenes||story.shots.map(({duration,location,action,camera,subtitle})=>({duration,location,action,camera,subtitle}))}}
 }
 module.exports={inspect}

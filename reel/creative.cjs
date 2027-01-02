@@ -41,7 +41,7 @@ function blueprint(input,board,story,cast,warnings){
  })
  const questions=[]
  for(const role of roles)if(!role.goal||!role.temperament)questions.push('What motivates '+role.id+' and how do they react?')
- const music=!/\b(?:no|without) (?:background )?music\b/i.test(board.prompt)
+ const music=!story.muteScore&&!/\b(?:no|without) (?:background )?music\b/i.test(board.prompt)
  if(music)request('music','original score','local score')
  if(/\b(?:explain|tutorial|research|facts?|history)\b/i.test(board.prompt))request('research','verify factual statements','ask user')
  if(!render.ready)request('model',render.selected+' scene layout','wait for renderer support')
@@ -51,12 +51,16 @@ function blueprint(input,board,story,cast,warnings){
   const lines=s.dialogue?.length?s.dialogue:s.subtitle?[{speaker:s.speaker||'narrator',at:0,duration:s.duration,text:s.subtitle}]:[]
   request('environment',s.location,'local background')
   for(const d of lines)request('voice',d.speaker,'configured speech engine')
-  const cues=[...(s.effects||[]).map(effect=>({at:0,effect})),...(s.moves||[]).map(m=>({at:m.at,effect:m.action,actor:m.actor}))]
-  if(!cues.length&&!['talk','idle','landscape'].includes(s.action))cues.push({at:0,effect:s.action})
+  const cues=story.audio_mix?.ambience===0?[]:(s.effects||[]).map(effect=>({at:0,effect}))
+  if(story.audio_mix?.effects!==0){
+   for(const event of require('./impact-audio.cjs').events(s))cues.push({at:event.at,effect:event.kind})
+   for(const m of s.moves||[])if(!m.contact&&!m.defense)cues.push({at:m.at,effect:m.action,actor:m.actor})
+  }
+  if(story.audio_mix?.effects!==0&&!cues.length&&!['talk','idle','landscape'].includes(s.action))cues.push({at:0,effect:s.action})
   for(const c of cues)request('sound',c.effect,'local synthesis')
   const emotion=s.expression||lines[0]?.delivery||'neutral'
   return {scene:i+1,start:s.start,end:s.start+s.duration,beat,before:prev?.before,after:prev?.after,location:s.location,action:s.action,
-   camera:s.camera,lighting:s.lighting||'day',emotion,dialogue:lines,score:music?(s.moves?.length?'percussive':emotion==='sad'?'subdued':beat==='resolution'?'resolve':lines.length?'sparse':'ambient'):'off',cues}
+   camera:s.camera,lighting:s.lighting||'day',emotion,dialogue:lines,score:music?require('./score.cjs').mood(s,story.audio_mix?.score):'off',cues}
  })
  const enhanced_prompt=[board.prompt.trim(),story.duration+'s vertical '+render.selected+' pixel art. Maintain cast identity and continuity.',
   ...roles.map(r=>[r.id,r.goal,r.temperament,r.relationship].filter(Boolean).join(' — ')),

@@ -186,3 +186,24 @@ For 3D and 2.5D procedural scenes, validate the storyboard and open Combat timin
 The rig solves shoulders, elbows, wrists, hips, knees and ankles in three dimensions. Per-limb keyframes use the existing eight radians and interpolate without stretching bones. During a confirmed contact the hand or foot follows the planned target, then returns to authored animation. Existing combat styles and defenses drive timing, counters, knockback and linked grabs and throws. Facial expressions, gaze, jaw movement, hair and clothing are procedural. Finger motion is simplified.
 
 The worker checks the attacking endpoint against the oriented head or torso, or a blocking hand, at the planned contact. Confirmed combat rows include limb, contact_at in scene seconds and target_error in stage units. The at field gives landing time for throws. A missed or evaded strike causes no impact cue. This is event-based contact validation, not a continuous rigid-body simulation. Multiple actors may overlap outside attacks. Clothing is animated without cloth collision. The original 2D motion path is unchanged.
+
+### Phase 5 audio
+
+Studio's Soundtrack and effects controls are percentages. In MCP pass
+`"audio_mix":{"score":"auto","music":0.76,"effects":0.85,"ambience":0.72}`
+on planning, preview or render requests. Keep those settings when submitting the storyboard.
+Each level is a relative gain from 0 to 1 before final normalization. Auto follows scene
+action and expression. Choose quiet, tension, action or hopeful to lock the mood.
+Use off or zero music for no soundtrack, including supplied music. Omit music files in that case.
+Music follows speech ducking. A supplied original score loops with overlap.
+To replace a hit, send an asset kit sound with the cue's exact effect as subject and
+absolute time in seconds (scene start plus cue time, within 40 ms). Other sounds layer in.
+Use the existing 16 kHz mono PCM16LE kit format. Review asset requests before rendering.
+
+Cast voice settings take priority for defaults. Otherwise the first explicit line voice
+for that speaker becomes the default across scenes. Line overrides still work.
+Use speech_engine kokoro for strict local neural speech. Auto permits provider fallback.
+The completed job's audio.mix includes mood, levels, scheduled impacts, custom replacements,
+footsteps and a speech-to-score energy estimate in dB during active speech.
+These are diagnostics, not perceptual quality scores. No new service or dependency is required.
+Generated downloads still expire 45 minutes after completion.
