@@ -2,6 +2,7 @@ const {sample,terrain,hash}=require('./voxel-world.cjs')
 const {sin,cos,min,max,floor,ceil}=Math
 const rgb=(r,g,b)=>min(255,max(0,r|0))<<16|min(255,max(0,g|0))<<8|min(255,max(0,b|0))
 const shade=(c,gain,fog=0,mist=0)=>rgb((c>>16)*gain+(mist>>16)*fog,(c>>8&255)*gain+(mist>>8&255)*fog,(c&255)*gain+(mist&255)*fog)
+const mesh=require('./mesh3d.cjs')
 const faces=[[0,4,6,2],[1,3,7,5],[0,1,5,4],[2,6,7,3],[0,2,3,1],[4,5,7,6]]
 function scene(s){
  const w=s.fineGrid?540:360,h=w*16/9,depth=new Float32Array(w*h)
@@ -38,10 +39,10 @@ function scene(s){
   out=buffer||Buffer.allocUnsafe(w*h*3)
   depth.fill(0)
   const t=frame/24,clock=(s.start||0)+t,{boxes,camera:cam,shadows}=sample(s,t,base)
-  const C=cos(cam.angle),S=sin(cam.angle),P=cos(cam.pitch),Q=sin(cam.pitch),f=w*1.37
+  const C=cos(cam.angle),S=sin(cam.angle),P=cos(cam.pitch),Q=sin(cam.pitch),f=w*1.37*(cam.lens??1)
   const flash=fx.includes('lightning')&&clock%4.21<.105
   const sun=sin(clock*.16)
-  const light=flash?1.65:night?.76:warm?.96+.055*sun:1
+  const light=(flash?1.65:night?.76:warm?.96+.055*sun:1)*(cam.light??1)
   const shadowSlope=.5+.16*sun
   const horizon=h/2-f*Q/P
   const cx=cam.x+S*cam.d*P,cz=C*cam.d*P,cy=cam.y+cam.d*Q
@@ -74,12 +75,31 @@ function scene(s){
    }
   }
   function draw(box,mirror){
-   let [x,y,z,W,H,D,tint,yaw=0,basis]=box
+   let [x,y,z,W,H,D,tint,yaw=0,basis,shape]=box
    if(mirror)y=-y
    const A=cos(yaw),B=sin(yaw)
    const d=cam.d-((x-cam.x)*S+z*C)*P-(y-cam.y)*Q
    if(d<=1||d>2300)return
    const fog=min(.89,max(0,(d-310)/(fx.includes('fog')?880:2020)))
+   if(s.renderer==='stylized3d'&&shape&&!mirror){
+    const axes=basis||[[A,0,-B],[0,1,0],[B,0,A]]
+    const transform=(v,normal=false)=>axes[0].map((_,i)=>axes[0][i]*v[0]+axes[1][i]*v[1]+axes[2][i]*v[2])
+    const verts=mesh.vertices(shape).map(v=>{
+     const [X,Y,Z]=transform([v[0]*W/2,v[1]*H/2,v[2]*D/2])
+     const rx=x-cam.x+X,ry=y-cam.y+Y,rz=z+Z,back=rx*S+rz*C,zp=cam.d-back*P-ry*Q
+     if(zp<2)return null
+     const k=f/(cam.ortho?cam.d:zp)
+     return [w/2+(rx*C-rz*S)*k,h/2-(ry*P-back*Q)*k,1/zp]
+    })
+    for(const face of mesh.faces){
+     const a=verts[face[0]],b=verts[face[1]],c=verts[face[2]]
+     if(!a||!b||!c||(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])>=0)continue
+     const n=transform(face[3])
+     const strength=.70+.40*Math.max(0,-.45*n[0]+.78*n[1]+.44*n[2])
+     triangle(a,b,c,shade(tint,light*strength*(1-fog),fog,mist))
+    }
+    return
+   }
    for(let j=0;j<8;j++){
     const U=j&1?W/2:-W/2,V=j&4?D/2:-D/2
     const L=j&2?H/2:-H/2

@@ -20,13 +20,15 @@ function renderer(input){
  const match=brief.replace(/\b(?:no|not|without)\s+(?:2\.5d|3d|voxel|2d)\b/gi,'').match(/\b(2\.5d|3d|voxel|2d)\b(?!\s+print)/i)?.[0]?.toLowerCase()
  if(/\b(?:photorealistic|photoreal|path.traced|blender cycles)\b/i.test(brief)&&(!input.renderer||input.renderer==='auto'))throw new InputError('Photorealistic rendering is unavailable. Select 2D, 2.5D or voxel 3D explicitly.')
  const requested=input.renderer??'auto'
- if(!['auto','2d','2.5d','3d'].includes(requested))throw new InputError('Choose auto, 2d, 2.5d or 3d.')
- const selected=requested==='auto'?(match==='voxel'?'3d':match||'2d'):requested
- return {requested,selected,available:['2d','2.5d','3d'],ready:true}
+ if(!['auto','2d','2.5d','3d','stylized3d'].includes(requested))throw new InputError('Choose auto, 2d, 2.5d, 3d or stylized3d.')
+ const stylized=/\b(?:stylized|cinematic)\s+3d\b/i.test(brief)
+ const selected=requested==='auto'?(stylized?'stylized3d':match==='voxel'?'3d':match||'2d'):requested
+ return {requested,selected,available:['2d','2.5d','3d','stylized3d'],ready:true}
 }
 function blueprint(input,board,story,cast,warnings){
  const render=renderer(input)
- if(render.selected!=='2d')warnings.push('Articulated voxel actors use cast colors and sampled costumes. Review contact times, expressions and keyframes before rendering.')
+ if(render.selected==='stylized3d')warnings.push('Smooth procedural mesh characters use the articulated 3D rig. Blender export is separate and requires a local installation.')
+ else if(render.selected!=='2d')warnings.push('Articulated voxel actors use cast colors and sampled costumes. Review contact times, expressions and keyframes before rendering.')
  const direction=board.direction||{}
  const assets=new Map()
  function request(kind,subject,fallback){

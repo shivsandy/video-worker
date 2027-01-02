@@ -49,6 +49,7 @@ async function run(){
   }
   fixtures.push({...fixture,name:'supplied',request_id:'supplied-kit',asset_kit:{policy:'fallback',files}})
   fixtures.push({...fixtures[1],renderer:'3d',name:'voxel',request_id:'voxel-orbit',scenes:fixtures[1].scenes.map((s,i)=>({...s,camera:['orbit','duel','low'][i]}))})
+  fixtures.push({...fixtures[1],renderer:'stylized3d',name:'stylized',request_id:'mesh-orbit',scenes:fixtures[1].scenes.map(s=>({...s,camera:'dolly'}))})
   fixtures.push({...fixture,renderer:'2.5d',name:'depth',request_id:'ortho'})
   for(const f of fixtures){
    const story={...f,shots:f.scenes}
@@ -82,7 +83,7 @@ async function run(){
    if(f.name==='long'){assert.equal(done.audio.lines,6);assert.equal(+video.nb_frames,2700)}
    assert.equal(media[1].days,1)
    assert.equal(captions[1].days,1)
-   if(['silent','combat','voxel'].includes(f.name))assert.equal(captions[1].data.toString().trim(),'')
+   if(['silent','combat','voxel','stylized'].includes(f.name))assert.equal(captions[1].data.toString().trim(),'')
    else assert.ok(captions[1].data.toString().includes('-->'))
    assert.ok((await call({operation:'list'})).jobs.some(j=>j.job_id===job.job_id))
    assert.equal((await call({operation:'delete',job_id:job.job_id,created:job.created,confirm:false})).error_code,'INVALID_INPUT')

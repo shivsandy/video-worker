@@ -219,3 +219,12 @@ Every render performs deterministic scene-duration, timeline, and dialogue prefl
 
 ## Automatic scene generation
 Omit asset_kit for fresh artwork, speech, score and effects. Battle and reel scenes use the procedural renderer for generated jobs. User-provided art and explicit kit requests stay on their own paths. A job-specific seed varies design details and keeps locations stable across shots. Regeneration is available through plan_pixel_story with a supplied storyboard and zero-based regenerate_scene. It changes the selected camera, transition, scenery seed and eligible gestures, preserving script and timing. Handshake requires two free actors and 2D. Unsupported photorealistic requests need an explicit supported format. This is a rule-based planner.
+
+## Phase 2 rendering
+Choose stylized3d for rounded procedural meshes in the cloud. It shares the pose, IK, speech, impact timing and caption pipeline with voxel 3D. Scene cinema settings accept lens (0.8–1.6), light (0.4–1.5), and focus (0.5–1.5, used by Blender). Dolly and crane are 3D camera modes. The preview uses the same native rasterizer as cloud export. This renderer remains stylized and is not photorealistic.
+
+For a private local Blender production export, install Blender 4.3+ and run npm ci, then:
+```sh
+node tools/blender-export.cjs blender-storyboard.json output cycles
+```
+Use an empty output directory. Select eevee only on a machine with compatible graphics drivers; cycles runs on CPU. Set BLENDER_BIN to the executable, BLENDER_WORKERS=2 to split independent frame ranges, and BLENDER_DENOISE=1 only when Blender supports OpenImageDenoise. The exporter samples the existing articulated rig for every frame after generating audio and phoneme timing, emits original materials, uses area lights and camera depth of field, and assembles verified MP4 and captions. The frame renderer skips existing finished PNGs when invoked with the same manifest and range. The full exporter removes temporary files on success or failure; it does not persist a resumable job between invocations. No script is sent to a public repository or cloud Blender. Use an offline Kokoro installation (KOKORO_DIR, REEL_NODE_TTS=1), or the existing Edge speech path for dialogue. Vercel does not execute Blender.

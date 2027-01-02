@@ -5,7 +5,7 @@ const {profile}=require('./profiles.cjs')
 const {estimatedBytes}=require('./admission.cjs')
 const {settings,interactions,accessories,views}=require('./stage.cjs')
 const locations=[...settings,...places,'city','street','room','kitchen']
-const catalog={capabilities:{renderers:['2d','2.5d','3d'],depth:'procedural voxel only',automatic_assets:['procedural','battle','reel'],speech:['kokoro','edge','auto'],seconds:[15,90],max_scenes:18,scene_regeneration:'plan_pixel_story.regenerate_scene',persistent_asset_cache:false},interactions,accessories,views,characters,props,locations,actions}
+const catalog={capabilities:{renderers:['2d','2.5d','3d','stylized3d'],depth:'voxel and rounded mesh rendering',blender:{backend:'local',engines:['workbench','eevee','cycles'],cloud:false},automatic_assets:['procedural','battle','reel'],speech:['kokoro','edge','auto'],seconds:[15,90],max_scenes:18,scene_regeneration:'plan_pixel_story.regenerate_scene',persistent_asset_cache:false},interactions,accessories,views,characters,props,locations,actions}
 const fail=message=>{throw new InputError(message)}
 function draft(input,warnings){
  const prompt=input.prompt
@@ -101,7 +101,7 @@ function inspect(operation,input={}){
  const story=plan({...board,audio_mix:input.audio_mix,renderer:input.renderer,speech_engine:input.speech_engine,shots:board.scenes})
  const assets=require('./kit.cjs').attach(story,{...input,prompt:board.prompt},planning)
  const frames=story.duration*p.fps
- const estimate={frames,estimated_seconds:Math.ceil(2+(story.renderer?1.65:1)*story.duration*({preview:.18,standard:.45,cinematic:.85}[quality])),reserved_bytes:estimatedBytes(p.kbps,story.duration)}
+ const estimate={frames,estimated_seconds:Math.ceil(2+(story.renderer==='stylized3d'?2.8:story.renderer?1.65:1)*story.duration*({preview:.18,standard:.45,cinematic:.85}[quality])),reserved_bytes:estimatedBytes(p.kbps,story.duration)}
  if(operation==='estimate_render_cost')return estimate
  if(operation==='preview_scene'){
   const index=input.scene_index??0,at=input.at??0

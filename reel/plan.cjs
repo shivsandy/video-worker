@@ -97,10 +97,16 @@ function plan(story,art={}){
   check(places.includes(location)||(!procedural&&custom)||(procedural&&['city','street','room','kitchen',...settings].includes(location)),label+'choose a supported location. Available: '+places.join(', ')+'.')
   previous=location
   const camera=s.camera??(procedural&&(s.dialogue||s.moves||s.speaker)?'directed':['push','pan','pull'][i%3])
-  check((procedural?['push','pull','pan','track','close','static','portrait','orbit','reverse','duel',...require('./director.cjs').modes]:['push','pull','pan']).includes(camera),label+'camera must be push, pan or pull.')
+  check((procedural?['push','pull','pan','track','close','static','portrait','orbit','reverse','duel',...(format!=='2d'?['dolly','crane']:[]),...require('./director.cjs').modes]:['push','pull','pan']).includes(camera),label+'camera must be push, pan or pull.')
   const action=s.action??(places.slice(0,6).includes(location)||custom?'landscape':infer(subtitle,combat,i,scenes.length))
   check((procedural?proceduralActions:combat?battle:other).includes(action),label+'choose '+(procedural?proceduralActions:combat?battle:other).join(', ')+'.')
   const extra={}
+  if(s.cinema!=null){
+   check(format!=='2d'&&typeof s.cinema==='object'&&!Array.isArray(s.cinema)&&Object.keys(s.cinema).every(k=>['lens','light','focus'].includes(k)),label+'cinema settings require a 3D renderer.')
+   for(const [k,min,max] of [['lens',.8,1.6],['light',.4,1.5],['focus',.5,1.5]])
+    check(s.cinema[k]==null||Number.isFinite(s.cinema[k])&&s.cinema[k]>=min&&s.cinema[k]<=max,label+'invalid cinema '+k+'.')
+   extra.cinema={...s.cinema}
+  }
   if(s.environment!==undefined){
    check(procedural&&s.environment&&typeof s.environment==='object'&&!Array.isArray(s.environment),label+'environment requires procedural mode and an object.')
    extra.environment=structuredClone(s.environment)

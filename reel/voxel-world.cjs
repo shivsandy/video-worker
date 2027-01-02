@@ -9,6 +9,7 @@ function hash(s){
 }
 function terrain(s){
  const boxes=[],put=(...b)=>boxes.push(b)
+ const stylized=s.renderer==='stylized3d'
  const seed=hash(s.location+':'+(s.environment?.seed||0))
  const forest=/forest|garden|meadow|village|snow|river|waterfall/.test(s.location)
  const rocks=/cave|canyon|desert|beach|storm/.test(s.location)
@@ -22,7 +23,7 @@ function terrain(s){
    put(x,80,z,36,160,36,0x603f39)
    for(let j=0;j<4;j++){
     const w=205-j*41
-    put(x,154+j*58,z,w,66,w,s.location==='snow'&&j>1?0xc9e1ed:color+j*0x09110b)
+    put(x,154+j*58,z,w,66,w,s.location==='snow'&&j>1?0xc9e1ed:color+j*0x09110b,...(stylized?[0,null,'round']:[]))
    }
   }else{
    put(x,h/2,z,indoors?230:150,h,indoors?145:170,color+(n%4)*0x09070a)
@@ -57,11 +58,13 @@ function camera(s,t,people,cast){
  if(fixed){x=0;d=510}
  if(!close&&d>=400&&xs.length)d=Math.max(d,3.32*Math.max(...xs.map(v=>Math.abs(v-x)))+124)
  if(orbit)d=Math.max(d,420)
+ if(mode==='dolly')d+=90*(1-u)
+ if(mode==='crane')y+=45*u
  if(ortho)angle=mode==='reverse'?-.32:.24
- const pitch=mode==='high'?.64:mode==='low'?-.14:orbit?.18+.1*sin(u*PI*2):.12
+ const pitch=mode==='crane'?-.05+.45*u:mode==='high'?.64:mode==='low'?-.14:orbit?.18+.1*sin(u*PI*2):.12
  const hit=s.impacts?.find(h=>t>=h.at&&t<h.at+.14)
  if(hit&&!fixed)x+=sin((t-hit.at)*120)*3
- return {x,y,d,angle,pitch,ortho}
+ return {x,y,d,angle,pitch,ortho,lens:s.cinema?.lens??1,focus:s.cinema?.focus??1,light:s.cinema?.light??1}
 }
 function sample(s,t,base=terrain(s)){
  const cast=s.cast?.length||s.explicitCast?s.cast:[{id:'lead'}]

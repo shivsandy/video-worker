@@ -2,20 +2,25 @@ const {rig,axes,local,sub,unit,mix,cross}=require('./rig3d.cjs')
 const {sin,hypot}=Math
 const rgb=(hex,base)=>hex?parseInt(hex.slice(1),16):base
 const dark=0x172036,trim=0xffc96a
-function actor(s,t,cast,people,i,seed,put){
+function actor(s,t,cast,people,i,seed,emit){
+ const put=(...args)=>{
+  if(s.renderer!=='stylized3d')args=args.slice(0,9)
+  while(args.at(-1)===undefined)args.pop()
+  emit(...args)
+ }
  const c=cast[i],p=people[i]
  const r=rig(s,t,cast,people,i,seed)
  const {hip,spine,head,frame,skull,w,face,gaze,wind,clock,dir}=r
  const skin=rgb(c.skin,0xe5ac82),hair=rgb(c.hair,0x262237)
  const suit=rgb(c.outfit,[0x297d87,0xb54343,0x67579c,0xbc7934][seed%4])
- const block=(o,m,x,y,z,W,H,D,color)=>put(...local(o,m,x,y,z),W,H,D,color,0,m)
+ const block=(o,m,x,y,z,W,H,D,color,shape)=>put(...local(o,m,x,y,z),W,H,D,color,0,m,shape)
  const chest=(...args)=>block(spine,frame,...args)
  const facial=(...args)=>block(head,skull,...args)
  const bone=(a,b,width,color)=>{
   const delta=sub(b,a),Y=unit(delta),X=unit(cross(Y,Math.abs(Y[2])>.95?[1,0,0]:[0,0,1]))
-  put(...mix(a,b,.5),width,hypot(...delta)+2,width,color,0,[X,Y,cross(X,Y)])
+  put(...mix(a,b,.5),width,hypot(...delta)+2,width,color,0,[X,Y,cross(X,Y)],'round')
  }
- chest(0,-22,0,w,46,25,suit)
+ chest(0,-22,0,w,46,25,suit,'round')
  chest(0,-2,0,w+6,10,28,suit)
  block(hip,frame,0,1,0,w+1,9,27,dark)
  block(hip,frame,0,1,15,10,7,4,trim)
@@ -27,9 +32,9 @@ function actor(s,t,cast,people,i,seed,put){
  if(c.accessory==='vest')for(const side of [-1,1])chest(side*12,-18,14,13,32,6,dark)
  chest(0,2,1,w+2,6,31,c.accessory==='scarf'?0xe14a35:trim)
  chest(6,-10,14,5,19,3,trim)
- facial(0,0,1,38,38,35,skin)
- facial(0,19,0,42,13,40,hair)
- facial(0,5,-15,42,30,10,hair)
+ facial(0,0,1,38,38,35,skin,'head')
+ facial(0,19,0,42,13,40,hair,'round')
+ facial(0,5,-15,42,30,10,hair,'round')
  for(let j=-2;j<=2;j++)facial(j*8,13,18,8,8+((seed>>(j+2))&7),6,hair)
  if(c.hairstyle==='spiky')for(let j=-1;j<=1;j++)facial(j*13+wind*.22,27,0,8,10,16,hair)
  if(c.accessory==='cap'){
@@ -63,11 +68,11 @@ function actor(s,t,cast,people,i,seed,put){
   const leg=j>=2,width=leg?15:12
   bone(root,mid,width,leg?0x38405c:suit)
   bone(mid,end,width-1,leg?0x303854:c.style==='power'?dark:suit)
-  put(...mid,width+1,width+1,width+1,leg?0x394462:suit)
-  if(leg)block(end,axes(p.action==='kick'?dir*.85:dir*.29),0,-1,3,17,14,24,dark)
+  put(...mid,width+1,width+1,width+1,leg?0x394462:suit,0,undefined,'round')
+  if(leg)block(end,axes(p.action==='kick'?dir*.85:dir*.29),0,-1,3,17,14,24,dark,'round')
   else{
    put(...root,16,16,18,suit,0,frame)
-   put(...end,14,15,15,skin,0,frame)
+   put(...end,14,15,15,skin,0,frame,'round')
    put(...mix(mid,end,.72),14,6,15,c.style==='swift'?trim:dark,0,frame)
    if(r.talk>.15&&p.action!=='block'&&!p.strike)
     for(let f=-1;f<=1;f++)block(end,frame,f*4,-8,3+sin(clock*5+f),3,6+f,5,skin)
