@@ -112,3 +112,22 @@ Visual QA decodes the finished export and reports long black/static
 intervals, alongside the exact frame, audio-clock and subtitle checks.
 Independent frame ranges can be rendered using BLENDER_WORKERS=2; retries
 reuse only that invocation's frames. Job-local intermediate files are removed.
+
+### Secondary motion and private frame workers
+
+Advanced local profiles bake constrained long hair, cape or scarf strips under
+gravity, inertia and wind into each shot. Elbow flex drives upper arm volume.
+Water uses a moving mesh with gravity-wave dispersion. These approximations
+do not solve full garment collisions, biomechanics or volumetric fluid flow.
+
+For optional distributed Cycles rendering, install the same revision at
+~/video-worker on each trusted Linux host with Python 3 and Blender 4.3.
+Configure SSH aliases, verified host keys and key authentication first.
+Set BLENDER_SSH_HOSTS to a comma-separated list of one to eight aliases
+only when authorized to send scene geometry to those machines. No host is
+provisioned automatically. Only the frame manifest slice and render settings
+travel over SSH. Audio, captions and final assembly remain on the coordinator.
+Workers use private temporary folders and remove them on normal exit or
+handled errors. Unreachable nodes cause one range retry and then fail.
+Use local-test as an alias for a local protocol smoke test. A machine crash
+requires the host's temporary-file cleanup policy.

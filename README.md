@@ -228,3 +228,10 @@ For a private local Blender production export, install Blender 4.3+ and run npm 
 node tools/blender-export.cjs blender-storyboard.json output cycles
 ```
 Use an empty output directory. Select eevee only on a machine with compatible graphics drivers; cycles runs on CPU. Set BLENDER_BIN to the executable, BLENDER_WORKERS=2 to split independent frame ranges, and BLENDER_DENOISE=1 only when Blender supports OpenImageDenoise. The exporter samples the existing articulated rig for every frame after generating audio and phoneme timing, emits original materials, uses area lights and camera depth of field, and assembles verified MP4 and captions. The frame renderer skips existing finished PNGs when invoked with the same manifest and range. The exporter retries interrupted ranges once using only their own finished PNGs. It waits for all processes to stop before removing temporary files on success or final failure. It does not persist a resumable job between invocations. No script is sent to a public repository or cloud Blender. Use an offline Kokoro installation (KOKORO_DIR, REEL_NODE_TTS=1), or the existing Edge speech path for dialogue. Vercel does not execute Blender.
+
+Direct mode accepts an authenticated POST to /api/movie with operation
+direct and a procedural story in input. It streams a verified MP4 without
+saving a job. verify_direct runs the same render and returns only its
+quality and cleanup report. Both modes require WORKER_SECRET and support
+15–60 seconds. Input kits are disabled. Saved jobs still require active
+private Blob service. Direct exports cannot be resumed after disconnect.

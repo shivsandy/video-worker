@@ -153,6 +153,22 @@ def place(i, item, role="solid"):
     else:
         o.rotation_euler = (0,0,rest[0] if rest else 0)
 
+# Deep-water gravity waves sampled at absolute time for independent workers.
+def water_surface(t):
+    if "waves" not in meshes:
+        bpy.ops.mesh.primitive_grid_add(x_subdivisions=128,y_subdivisions=128,size=1)
+        grid = bpy.context.object
+        meshes["waves"] = grid.data
+        grid.data.use_fake_user = True
+        for face in grid.data.polygons: face.use_smooth = True
+        bpy.data.objects.remove(grid,do_unlink=True)
+    grid = meshes["waves"]
+    for vertex in grid.vertices:
+        x,y = vertex.co.x*50,vertex.co.y*50
+        vertex.co.z = sum(a*math.sin(k*(x*math.cos(theta)+y*math.sin(theta))-math.sqrt(9.81*k)*t)
+                          for a,k,theta in ((.034,2.1,.3),(.017,3.8,1.4),(.009,5.2,-.7)))
+    grid.update()
+
 os.makedirs(output,exist_ok=True)
 with open(manifest, encoding="utf8") as stream:
     for index,line in enumerate(stream):
@@ -163,10 +179,14 @@ with open(manifest, encoding="utf8") as stream:
         f = json.loads(line)
         water = f["location"] in ("river","waterfall","beach") and advanced
         boxes = f["boxes"] + [[0,-3,0,5000,6,5000,0x526c61 if not water else 0x286a83]]
+        if water:
+            water_surface((index+settings.get("frame_offset",0))/fps)
+            boxes[-1] = [0,-2,0,5000,100,5000,0x286a83,0,None,"waves"]
         for i,box in enumerate(boxes):
             role = "terrain" if i < f["baseCount"] or i == len(boxes)-1 else "fabric"
             if i == len(boxes)-1 and water: role = "water"
             if i >= f["baseCount"] and len(box)>9 and box[9]=="head": role = "skin"
+            if len(box)>10: role = box[10]
             place(i,box,role)
         for o in pool[len(boxes):]: o.hide_render = True
         cam = f["camera"]

@@ -43,13 +43,20 @@ async function main(){
   try{
    const {terrain,sample}=require('../reel/voxel-world.cjs')
    for(const shot of story.shots){
+    if(settings.materials)shot.secondary=require('./dynamics.cjs').dynamics(fps)
     const base=terrain(shot)
     for(let i=0;i<shot.duration*fps;i++)fs.writeSync(fd,JSON.stringify(stageFrame(sample(shot,i/fps,base),shot,base.length))+'\n')
    }
   }finally{fs.closeSync(fd)}
-  const workers=Math.max(1,Math.min(4,Math.floor(Number(process.env.BLENDER_WORKERS)||1)))
+  const nodes=(process.env.BLENDER_SSH_HOSTS||'').split(',').filter(Boolean)
+  if(nodes.length&&(engine!=='cycles'||nodes.length>8||nodes.some(n=>!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(n))))throw Error('Choose Cycles and up to eight trusted SSH aliases.')
+  const workers=nodes.length||Math.max(1,Math.min(4,Math.floor(Number(process.env.BLENDER_WORKERS)||1)))
   const ranges=Array.from({length:workers},(_,i)=>[Math.floor(i*total/workers),Math.floor((i+1)*total/workers)])
-  const execute=([a,b])=>run(process.env.BLENDER_BIN||'blender',['-b','-t','4','--python-exit-code','1','--python',path.join(__dirname,'blender-animation.py'),'--',manifest,w,engine,width,height,fps,a,b],w)
+  const execute=range=>{
+   const [a,b]=range
+   if(nodes.length)return run('python3',[path.join(__dirname,'frame-client.py'),nodes[ranges.indexOf(range)],w,width,height,fps,a,b],w)
+   return run(process.env.BLENDER_BIN||'blender',['-b','-t','4','--python-exit-code','1','--python',path.join(__dirname,'blender-animation.py'),'--',manifest,w,engine,width,height,fps,a,b],w)
+  }
   await retryRanges(ranges,execute)
   const ff=require('@ffmpeg-installer/ffmpeg').path
   fs.copyFileSync(require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf'),path.join(w,'DejaVuSans-Bold.ttf'))
