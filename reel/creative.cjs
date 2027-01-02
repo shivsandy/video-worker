@@ -30,7 +30,7 @@ function blueprint(input,board,story,cast,warnings){
  const direction=board.direction||{}
  const assets=new Map()
  function request(kind,subject,fallback){
-  assets.set(JSON.stringify([kind,subject]),{kind,subject,source:story.generateFresh?'generated':'assistant',fallback})
+  assets.set(JSON.stringify([kind,subject]),{kind,subject,source:kind==='research'?'assistant':story.generateFresh?'generated':'assistant',fallback})
  }
  if(input.roles!=null&&(!Array.isArray(input.roles)||input.roles.length>4||input.roles.some((r,i,a)=>!r||!cast.some(c=>c.id===r.id)||a.findIndex(v=>v.id===r.id)!==i||
   Object.entries(r).some(([key,v])=>!['id','goal','temperament','relationship'].includes(key)||typeof v!=='string'||!v.trim()||v.length>180))))throw new InputError('Supply unique cast roles with short goal, temperament or relationship notes.')
@@ -54,6 +54,7 @@ function blueprint(input,board,story,cast,warnings){
   for(const d of lines)request('voice',d.speaker,'configured speech engine')
   const cues=story.audio_mix?.ambience===0?[]:(s.effects||[]).map(effect=>({at:0,effect}))
   if(story.audio_mix?.effects!==0){
+   if(s.action==='handshake')cues.push({at:s.duration*.25,effect:'handshake'})
    for(const event of require('./impact-audio.cjs').events(s))cues.push({at:event.at,effect:event.kind})
    for(const m of s.moves||[])if(!m.contact&&!m.defense)cues.push({at:m.at,effect:m.action,actor:m.actor})
   }

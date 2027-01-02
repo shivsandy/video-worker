@@ -87,9 +87,9 @@ function staging(shot,t,count){
   const u=t/shot.duration,reach=smooth(Math.min(u,1-u)*4)
   for(const [i,a] of people.entries()){
    a.side=i?-1:1
-   a.x=180-a.side*(68-21*reach)
-   a.gait=require('./gait.cjs').sample({from:180-a.side*68,to:180-a.side*47},a.x)
-   a.hand=[180,416+3*Math.sin(t*8),reach]
+   a.x=180-a.side*(68-12*reach)
+   a.gait=require('./gait.cjs').sample({from:180-a.side*68,to:180-a.side*56},a.x)
+   a.hand=[180,422+3*Math.sin(t*8),reach]
   }
  }
  if(hit&&move.actor&&move.target){

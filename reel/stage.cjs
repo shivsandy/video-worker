@@ -6,6 +6,8 @@ const settings=['workshop','classroom','library','bakery','station','office','ma
 function grip(kind,t,d){
  const u=t/d,a=smooth(u*4),b=smooth((u-.68)*4),wave=Math.sin(t*7)
  switch(kind){
+  case 'open':return [38,22-6*a]
+  case 'hold':return [39,27+wave*1.4]
   case 'stir':return [2+13*Math.cos(t*5),12+wave*4]
   case 'crack':return [18-12*a+14*b,24-30*a+8*Math.sin(Math.PI*u)]
   case 'hammer':return [26,5+29*wave]

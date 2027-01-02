@@ -136,7 +136,8 @@ function person(b,p,ch,t,shot,index){
   const weight=custom?.length?smooth(Math.min(t-custom[0].time+.15,custom.at(-1).time-t+.15)/.15):0
   const influence=weight*(1-(pin?.weight||0))
   // IK bend is the perpendicular sign, opposite the limb side for downward limbs.
-  let [mid,end]=ik(root,target,l1,l2,-bend)
+  const reach=idx<4&&!pin&&((p.hand&&bend===p.side)||(task&&bend===dir))
+  let [mid,end]=ik(root,target,l1,l2,reach?bend:-bend)
   if(influence){
    const angles=interpolate(custom,t)
    // Blend angularly on the shortest arc. Cartesian interpolation

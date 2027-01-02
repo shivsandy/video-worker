@@ -44,6 +44,7 @@ function draft(input,warnings){
   }
  }
  if(!cast.length&&!taj)cast.push(characters[cake?0:/builder|hammer/i.test(prompt)?2:3])
+ let carryingBook=false
  let location=cake?'kitchen':'city'
  const scenes=Array.from({length:n},(_,i)=>{
   const from=Math.ceil(i*lines.length/n),to=Math.ceil((i+1)*lines.length/n)
@@ -72,6 +73,15 @@ function draft(input,warnings){
     if(i===4){shot.diagram='baking';delete shot.interaction;shot.camera='static'}
     if(i===5)delete shot.interaction
    }else if(/hammer/i.test(line)){shot.interaction={actor:cast[0].id,kind:'hammer',prop:'hammer'};shot.props=[]}
+   if(!shot.interaction&&!cake&&cast[0]&&action!=='landscape'){
+    const book=/\bbook\b/i.test(line)
+    if(book&&/\b(find|found|carr(?:y|ies|ying)|take|took|pick(?:s|ed)? up|open|read|hold|turn|give|hand)\b/i.test(line))carryingBook=true
+    if(carryingBook){
+     shot.interaction={actor:cast[0].id,kind:/\b(?:read|open|page|map|turn)\b/i.test(line)?'open':'hold',prop:'book'}
+     shot.props=shot.props.filter(p=>p.id!=='book')
+     if(/\b(?:give|return|drop|leave|put down|hand)\b/i.test(line))carryingBook=false
+    }
+   }
    if(cake&&!tutorial&&!shot.props.length)shot.props=[{id:i===n-1?'cake':'bowl'}]
   }
   return shot

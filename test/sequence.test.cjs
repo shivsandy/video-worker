@@ -40,3 +40,9 @@ test('handshake meets at a shared point and releases',()=>{
  assert.deepEqual(at(9)[0].hand,at(9)[1].hand)
  assert.equal(at(18)[0].hand[2],0)
 })
+test('book stays in hand until transfer and static objects remain scenery',()=>{
+ const prompt='I find a book on the street. I walk to the market. I give her the book. I walk home.'
+ const s=inspect('plan_pixel_story',{prompt,duration:36}).storyboard.scenes
+ assert.deepEqual(s.map(x=>x.interaction?.prop),['book','book','book',undefined])
+ assert.ok(s.every(x=>!x.props.some(p=>p.id==='book')))
+})
