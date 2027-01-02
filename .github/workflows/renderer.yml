@@ -16,7 +16,14 @@ jobs:
           node-version: '22'
       - run: npm ci
       - run: npm audit --audit-level=high
-      - run: node --test --test-concurrency=1 test/*.test.cjs
+      - run: |
+          node --test --test-concurrency=1 test/*.test.cjs &
+          pid=$!
+          while kill -0 "$pid" 2>/dev/null; do
+            echo 'Renderer regression suite running...'
+            sleep 10
+          done
+          wait "$pid"
         env:
           REEL_ALLOW_BASIC_VOICE: '1'
       - run: node tools/qa-matrix.cjs
