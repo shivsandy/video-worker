@@ -40,15 +40,20 @@ function progress(job,frames,started,now=Date.now()){
 }
 function problem(e){
  const message=String(e?.message??e??'Unknown error')
- if(message.startsWith('Missing dialogue'))return {error_code:'SPEECH_UNAVAILABLE',retryable:true,error:message+'. Retry to reuse successful lines.'}
+ if(message.startsWith('Missing dialogue'))return {error_code:'SPEECH_UNAVAILABLE',retryable:true,error:message+'. Retry to regenerate speech.'}
  if(e?.constructor?.name==='BusyError')return {error_code:'RENDER_BUSY',retryable:true,error:message}
  if(message.startsWith('Storage budget'))return {error_code:'STORAGE_BUDGET',retryable:false,error:message}
+ if(/^Kokoro unavailable|^Edge speech/.test(message))return {error_code:'SPEECH_UNAVAILABLE',retryable:true,error:message}
+ if(/^FFmpeg failed|^Video encoding timed out|^Quality (verification|preflight) failed/.test(message))
+  return {error_code:'ENCODE_FAILED',retryable:true,error:message.slice(0,240)}
+ if(e instanceof InputError&&/fresh assistant|asset kit/i.test(message))return {error_code:'ASSET_INPUT',retryable:false,error:message}
  if(e instanceof InputError||/^(Shorten narration|Speech exceeds)/.test(message))
   return {error_code:'INVALID_INPUT',retryable:false,error:message}
- if(/fresh assistant assets|asset kit|missing assets/i.test(message))\n  return {error_code:'ASSET_PROVIDER_REQUIRED',retryable:false,error:'Fresh asset generation is not configured for this render. Connect a per-job AI asset provider; do not reuse built-in or previous-job assets.'}\n if(/quota|capacity|too many|payment/i.test(message))
+ if(/quota|capacity|too many|payment/i.test(message))
   return {error_code:'USAGE_LIMIT',retryable:true,error:'Usage limit reached. Check available quota before retrying.'}
  if(/blob|store|storage/i.test(String(e?.name??'')+' '+message))
   return {error_code:'STORAGE_ERROR',retryable:true,error:'Private storage unavailable. Check the worker storage connection.'}
  return {error_code:'RENDER_ERROR',retryable:true,error:'Video processing failed. Retry the job or shorten the sequence.'}
 }
 module.exports={digest,jobId,validateId,snapshot,progress,problem}
+
