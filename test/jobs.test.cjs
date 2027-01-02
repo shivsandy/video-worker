@@ -40,7 +40,9 @@ test('worker claims only once, separates reads and retries, resumes speech after
    await report(0)
    if(renders===1)throw Error('interrupted')
    await report(360)
-   for(const name of ['reel.mp4','captions.srt'])fs.writeFileSync(dir+'/'+name,'fixture')
+   story.verification={frames:360,audio_samples:720000,captions:story.captionCount}
+    fs.writeFileSync(dir+'/reel.mp4',Buffer.alloc(2048,1))
+    fs.writeFileSync(dir+'/captions.srt','fixture')
   }}}
  Module._load=function(name,...args){return mocks[name]||original.call(this,name,...args)}
  const handler=require('../api/movie.js')
@@ -71,7 +73,7 @@ test('worker claims only once, separates reads and retries, resumes speech after
  assert.equal(done.progress,100)
  assert.ok(done.download_url)
  assert.equal(done.input,undefined)
- assert.equal(voices,1)
+ assert.equal(voices,2) // speech is generated again for the retry, never shared across jobs
  assert.equal(renders,2)
  assert.equal([...blobs.keys()].filter(k=>k.startsWith('leases/')).length,0)
  assert.equal((await call({retry_job_id:c.job_id})).error_code,'INVALID_INPUT')

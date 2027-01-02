@@ -23,7 +23,7 @@ test('pause and resume without echoing raw media, distinguish two lines by one s
  assert.equal(assets.requests.find(r=>r.kind==='research').state,'supplied')
  assert.ok(!JSON.stringify(assets).includes(data))
  assert.deepEqual(storyboard.asset_kit,{policy:'wait'})
- assert.throws(()=>inspect('validate_storyboard',storyboard),/pending/)
+ assert.throws(()=>inspect('validate_storyboard',storyboard),/assets are missing/)
  files.push({...recording,line:1})
  const result=draft({files,research,policy:'fallback'})
  assert.equal(result.assets.ready,true)
