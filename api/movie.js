@@ -106,7 +106,9 @@ async function resume(id){
 async function run(job,story,art,etag){
  let dir,result,uploaded
  try{
-  require('../reel/kit.cjs').restore(story)
+  const kit=require('../reel/kit.cjs')
+  kit.restore(story)
+  if(story.generateFresh)kit.generate(story,job.root_id||job.job_id)
   dir=fs.mkdtempSync(path.join(os.tmpdir(),'movie-'))
   let pixels=0
   for(const id of new Set(story.shots.filter(s=>!s.procedural).map(s=>s.location))){
@@ -190,7 +192,7 @@ async function prepare(body){
   if(quality!=='standard')story.quality=quality
   if(body.request_id!=null&&(typeof body.request_id!=='string'||!/^[a-zA-Z0-9_-]{1,96}$/.test(body.request_id)))
    throw new InputError('Invalid request_id. Use letters, digits, hyphens or underscores.')
-  key=body.request_id?['request',body.request_id]:['story',story,body.art]
+  key=body.request_id?['request',body.request_id]:story.generateFresh?['fresh',randomUUID()]:['story',story,body.art]
  }
  const fingerprint=digest([story,body.art])
  const quality=story.quality||'standard'
