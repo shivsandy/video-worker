@@ -39,7 +39,7 @@ function compose(plan,uploaded,mix){
   return {sample:j=>.17*play(j),moods:['supplied']}
  }
  const moods=[],bars=[]
- let seed=183
+ let seed=plan.generationSeed??183
  for(const shot of plan.shots){
   for(const ch of shot.location||'')seed=(Math.imul(seed,31)+ch.charCodeAt(0))>>>0
  }
