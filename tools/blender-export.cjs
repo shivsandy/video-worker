@@ -3,7 +3,7 @@
 // Optional BLENDER_WORKERS=2 (local memory permitting). Never sends script to public CI.
 const fs=require('node:fs'),path=require('node:path'),{spawn}=require('node:child_process')
 const {randomUUID}=require('node:crypto')
-const {options,stageFrame}=require('./blender-quality.cjs')
+const {options,stageFrame,videoFilter}=require('./blender-quality.cjs')
 function run(bin,args,cwd){return new Promise((resolve,reject)=>{
  const p=spawn(bin,args,{cwd,stdio:'inherit'})
  p.once('error',reject);p.once('close',code=>code===0?resolve():reject(Error(bin+' exited '+code)))
@@ -53,7 +53,7 @@ async function main(){
   await retryRanges(ranges,execute)
   const ff=require('@ffmpeg-installer/ffmpeg').path
   fs.copyFileSync(require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf'),path.join(w,'DejaVuSans-Bold.ttf'))
-  await run(ff,['-v','error','-framerate',String(fps),'-i','%06d.png','-f','f32le','-ar','48000','-ac','2','-i','mix.raw','-vf',fs.readFileSync(path.join(w,'captions.srt'),'utf8').trim()?'subtitles=captions.ass:fontsdir=.':'null','-c:v','libx264','-pix_fmt','yuv420p','-threads','2','-c:a','aac','-movflags','+faststart','reel.mp4'],w)
+  await run(ff,['-v','error','-framerate',String(fps),'-i','%06d.png','-f','f32le','-ar','48000','-ac','2','-i','mix.raw','-vf',videoFilter(settings,fs.readFileSync(path.join(w,'captions.srt'),'utf8').trim()),'-c:v','libx264','-pix_fmt','yuv420p','-threads','2','-c:a','aac','-movflags','+faststart','reel.mp4'],w)
   const verification=await require('../reel/verify.cjs').verify(w,{...p,duration:story.duration},story.captionCount)
   const visual=await require('./blender-visual-qa.cjs').inspect(path.join(w,'reel.mp4'),story.duration)
   for(const name of ['reel.mp4','captions.srt'])fs.renameSync(path.join(w,name),path.join(dir,name))

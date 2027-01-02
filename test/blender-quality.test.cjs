@@ -1,7 +1,9 @@
 const test=require('node:test'),assert=require('node:assert/strict')
-const {options,stageFrame}=require('../tools/blender-quality.cjs'),{parse}=require('../tools/blender-visual-qa.cjs')
+const {options,stageFrame,videoFilter}=require('../tools/blender-quality.cjs'),{parse}=require('../tools/blender-visual-qa.cjs')
 test('advanced local presets are bounded and require Cycles',()=>{
  assert.equal(options({style:'feature'},'preview').samples,4)
+ assert.equal(videoFilter(options({style:'feature'},'preview'),true),'hqdn3d=4:3:6:4,subtitles=captions.ass:fontsdir=.')
+ assert.equal(videoFilter(options({style:'classic'},'preview'),false),'null')
  assert.equal(options({style:'realistic',atmosphere:false},'cinematic').fog,0)
  assert.equal(options({style:'realistic'},'cinematic').samples,48)
  assert.throws(()=>options({style:'feature'},'preview','eevee'),/Cycles/)

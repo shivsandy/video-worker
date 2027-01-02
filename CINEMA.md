@@ -100,7 +100,7 @@ Use the same location and seed (integer 0–65535, default 0) to share fixtures 
 Export a custom storyboard from the Studio, then run
 `node tools/blender-export.cjs storyboard.json empty-output cycles`.
 The optional `blender_options` object accepts `style` (classic, feature,
-realistic), `denoise` and `atmosphere` (booleans). Preview uses four samples
+realistic), `denoise` and `atmosphere` (booleans). Preview applies a lightweight FFmpeg noise-reduction filter before captions and uses four samples
 for advanced styles; standard/cinematic use 24 or 48 samples. The profiles
 add more detailed meshes, skin subsurface scattering, fabric sheen,
 procedural bump and terrain variation, water-like reflective surfaces,

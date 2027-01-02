@@ -12,9 +12,12 @@ function options(input={},quality='preview',engine='cycles'){
  if(style!=='classic'&&engine!=='cycles')throw Error('Advanced materials require Cycles.')
  for(const key of ['denoise','atmosphere'])if(input[key]!==undefined&&typeof input[key]!=='boolean')throw Error(key+' must be boolean.')
  const p=presets[style]
- return {...p,style,samples:quality==='preview'&&style!=='classic'?4:p.samples,denoise:input.denoise??process.env.BLENDER_DENOISE==='1',fog:input.atmosphere===false?0:p.fog}
+ return {...p,style,preview_filter:quality==='preview'&&style!=='classic',samples:quality==='preview'&&style!=='classic'?4:p.samples,denoise:input.denoise??process.env.BLENDER_DENOISE==='1',fog:input.atmosphere===false?0:p.fog}
 }
 function stageFrame(frame,shot,baseCount){
  return {...frame,baseCount,location:shot.location,lighting:shot.lighting||'day',effects:shot.effects||[]}
 }
-module.exports={options,stageFrame}
+function videoFilter(settings,captions){
+ return [settings.preview_filter?'hqdn3d=4:3:6:4':null,captions?'subtitles=captions.ass:fontsdir=.':null].filter(Boolean).join(',')||'null'
+}
+module.exports={options,stageFrame,videoFilter}
