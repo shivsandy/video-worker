@@ -7,6 +7,18 @@ function run(bin,args,cwd){return new Promise((resolve,reject)=>{
  const p=spawn(bin,args,{cwd,stdio:'inherit'})
  p.once('error',reject);p.once('close',code=>code===0?resolve():reject(Error(bin+' exited '+code)))
 })}
+async function retryRanges(ranges,execute){
+  // Wait for all workers to stop before cleanup. Retry only failed ranges;
+  // atomic completed frames from this job are reused by the Blender script.
+  const results=await Promise.allSettled(ranges.map(execute))
+  const failed=ranges.filter((_,i)=>results[i].status==='rejected')
+  if(failed.length){
+   console.warn('Retrying '+failed.length+' interrupted frame range(s).')
+   const retried=await Promise.allSettled(failed.map(execute))
+   const error=retried.find(v=>v.status==='rejected')
+   if(error)throw error.reason
+  }
+}
 async function main(){
  const [source,destination,engine='eevee']=process.argv.slice(2)
  if(!source||!destination||!['workbench','eevee','cycles'].includes(engine))throw Error('Provide storyboard, empty output folder and valid Blender engine.')
@@ -35,16 +47,7 @@ async function main(){
   const workers=Math.max(1,Math.min(4,Math.floor(Number(process.env.BLENDER_WORKERS)||1)))
   const ranges=Array.from({length:workers},(_,i)=>[Math.floor(i*total/workers),Math.floor((i+1)*total/workers)])
   const execute=([a,b])=>run(process.env.BLENDER_BIN||'blender',['-b','-t','4','--python-exit-code','1','--python',path.join(__dirname,'blender-animation.py'),'--',manifest,w,engine,width,height,fps,a,b],w)
-  // Wait for all workers to stop before cleanup. Retry only failed ranges;
-  // atomic completed frames from this job are reused by the Blender script.
-  const results=await Promise.allSettled(ranges.map(execute))
-  const failed=ranges.filter((_,i)=>results[i].status==='rejected')
-  if(failed.length){
-   console.warn('Retrying '+failed.length+' interrupted frame range(s).')
-   const retried=await Promise.allSettled(failed.map(execute))
-   const error=retried.find(v=>v.status==='rejected')
-   if(error)throw error.reason
-  }
+  await retryRanges(ranges,execute)
   const ff=require('@ffmpeg-installer/ffmpeg').path
   fs.copyFileSync(require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf'),path.join(w,'DejaVuSans-Bold.ttf'))
   await run(ff,['-v','error','-framerate',String(fps),'-i','%06d.png','-f','f32le','-ar','48000','-ac','2','-i','mix.raw','-vf',fs.readFileSync(path.join(w,'captions.srt'),'utf8').trim()?'subtitles=captions.ass:fontsdir=.':'null','-c:v','libx264','-pix_fmt','yuv420p','-threads','2','-c:a','aac','-movflags','+faststart','reel.mp4'],w)
@@ -53,4 +56,5 @@ async function main(){
   fs.writeFileSync(path.join(dir,'report.json'),JSON.stringify({engine,verification,audio:story.audioReport},null,2))
  }finally{fs.rmSync(w,{recursive:true,force:true})}
 }
-main().catch(e=>{console.error(e.message);process.exitCode=1})
+if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1})
+module.exports={retryRanges}
