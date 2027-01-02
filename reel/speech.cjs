@@ -48,6 +48,9 @@ function offline(text,voice){
 }
 async function narrate(plan,checkpoint,Voice=EdgeTTS,onLine){
  plan={...plan,shots:plan.shots.map(s=>s.voice==='en-US-DavisNeural'?{...s,voice:'en-US-ChristopherNeural'}:s)}
+ const describe=e=>String(e?.message||e?.code||'unknown speech error')
+  .replace(/https?:\/\/\S+|Bearer\s+\S+|[A-Za-z0-9_-]{32,}/gi,'[redacted]').split('\n')[0].slice(0,120)
+ let kokoroError,edgeError
  const hosted=process.env.VERCEL==='1'
  const strict=plan.speech_engine==='kokoro',edge=plan.speech_engine==='edge'
  if(!hosted&&strict&&!process.env.KOKORO_DIR)throw Error('Kokoro unavailable. Configure KOKORO_DIR.')
@@ -59,7 +62,8 @@ async function narrate(plan,checkpoint,Voice=EdgeTTS,onLine){
   }catch(err){
    if(err?.code==='PROGRESS_WRITE')throw err
    console.warn('Kokoro batch unavailable',err.code||err.name)
-   if(plan.speech_engine==='kokoro')throw Error('Kokoro unavailable. Retry, split long dialogue or choose Edge.')
+   kokoroError=describe(err)
+   if(strict)throw Error('Kokoro unavailable: '+kokoroError)
    if(hosted)plan.shots=plan.shots.map(s=>({...s,fallback:true}))
   }
  }
@@ -115,7 +119,8 @@ async function narrate(plan,checkpoint,Voice=EdgeTTS,onLine){
   while(cursor<shots.length){
    const i=cursor++,shot=shots[i]
    try{parts[i]=await synthesize(shot.voice,shot.subtitle,shot.start,shot.pace)}
-   catch{
+   catch(e){
+    edgeError??=describe(e)
     // Never switch timbre mid-conversation unless explicitly requested.
     parts[i]=null
     if(!edge&&!hosted&&process.env.REEL_ALLOW_BASIC_VOICE==='1'){
@@ -135,6 +140,8 @@ async function narrate(plan,checkpoint,Voice=EdgeTTS,onLine){
   }catch(e){if(/429|rate limit/i.test(e.message))limited=true}
  }
  await Promise.all([next(),next()])
+ if(hosted&&Voice===EdgeTTS&&parts.some(p=>!p))
+  throw Error((kokoroError?'Kokoro unavailable: '+kokoroError+'. ':'')+'Edge speech failed: '+edgeError)
  if(shots.some(s=>s.fallback))for(const part of parts)if(part)part.fallback=true
  return parts
 }
