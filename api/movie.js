@@ -38,19 +38,9 @@ async function readJob(id){
  return record
 }
 function speechCache(job){
- return async(key,load,legacy)=>{
-  const file='speech/v2/'+key+'.json'
-  try{
-   const cached=await readJson(file)||(job.root_id&&legacy!==undefined&&await readJson('speech/'+job.root_id+'/'+legacy+'.json'))
-   if(cached)return cached
-  }catch{console.warn('Speech checkpoint unavailable',job.job_id)}
-  const part=await load()
-  try{
-   await put(file,JSON.stringify(part),{...store(),contentType:'application/json',
-    ttlDays:1,addRandomSuffix:false,allowOverwrite:false})
-  }catch{console.warn('Speech checkpoint skipped',job.job_id)}
-  return part
- }
+ // A render may retry from its own persisted input, but no speech is read
+ // from or written to a cross-job cache. Never share another job's audio.
+ return async(_key,load)=>load()
 }
 async function signed(job){
  if(job.status!=='done')return job
@@ -142,7 +132,7 @@ async function run(job,story,art,etag){
    const fields=progress(job,frames,started)
    if(frames===job.total_frames)Object.assign(fields,{stage:'encoding',estimated_remaining_seconds:null})
    await update(fields)
-  },job.input?speechCache(job):undefined,story.cache_scenes?require('../reel/cache.cjs').cache(store(),timings):null,update)
+  },job.input?speechCache(job):undefined,null,update)
   if(job.frames_completed!==job.total_frames||!fs.statSync(path.join(dir,'reel.mp4')).size)
    throw Error('Incomplete video export')
   const encoded=Date.now()
@@ -194,7 +184,7 @@ async function prepare(body){
   require('../reel/kit.cjs').attach(story,body.story)
   const quality=body.story.quality??'standard'
   profile(quality)
-  if(body.story.cache_scenes===true&&story.mode==='procedural'&&!body.art)story.cache_scenes=true
+  // Cross-session scene caching is forbidden; always render new frames.
   if(quality!=='standard')story.quality=quality
   if(body.request_id!=null&&(typeof body.request_id!=='string'||!/^[a-zA-Z0-9_-]{1,96}$/.test(body.request_id)))
    throw new InputError('Invalid request_id. Use letters, digits, hyphens or underscores.')
