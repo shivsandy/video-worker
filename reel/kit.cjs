@@ -138,8 +138,35 @@ function background(shot,b,w,h){
 }
 module.exports={prepare,receipt,restore,pack,background}
 
+// Never cache generated frames or audio. A retry can reproduce its own design.
+function generate(story,root){
+ const bytes=key=>createHash('sha256').update(JSON.stringify([root,story.prompt,key])).digest()
+ story.generationSeed=bytes('audio').readUInt32BE()
+ const seen=new Set()
+ for(const shot of story.shots){
+  const env=shot.environment||{}
+  shot.environment={...env,seed:bytes(['location',shot.location,env.seed??0]).readUInt16BE()}
+  for(const c of shot.cast||[]){
+   if(seen.has(c))continue
+   seen.add(c)
+   const palette=bytes(['actor',c.id])
+   for(const [i,key] of ['outfit','hair','eyes'].entries()){
+    const base=c[key]||['#397cb2','#322742','#506777'][i]
+    c[key]='#'+base.slice(1).match(/../g).map((v,j)=>
+     Math.max(0,Math.min(255,parseInt(v,16)+(palette[i*3+j]%43)-21)).toString(16).padStart(2,'0')).join('')
+   }
+   c.hairstyle??=['short','spiky','long'][palette[10]%3]
+  }
+ }
+}
+module.exports.generate=generate
+
 function attach(story,input,planning=false){
  if(/\b(?:no|without) (?:background )?music\b/i.test(input.prompt||''))story.muteScore=true
+ if(input.asset_kit==null&&story.mode==='procedural'&&story.shots.length){
+  story.generateFresh=true
+  return
+ }
  if(input.asset_kit==null){if(planning||process.env.REEL_ALLOW_BASIC_VOICE==='1')return;fail('Supply fresh assistant-generated character, environment, voice, music and sound assets for this request.')}
  const kit=prepare(story,input.asset_kit,planning)
  const cast=[...new Map(story.shots.flatMap(s=>(s.cast||[]).map(c=>[c.id,c]))).values()]
