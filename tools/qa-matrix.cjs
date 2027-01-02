@@ -35,7 +35,7 @@ async function run(){
   assert.equal(rows.size,0)
   const fixture=fixtures[0]
   const blocked=await call({story:{...fixture,shots:fixture.scenes,asset_kit:{policy:'wait'}}})
-  assert.equal(blocked.error_code,'INVALID_INPUT')
+  assert.equal(blocked.error_code,'ASSET_INPUT')
   assert.equal(rows.size,0)
   // Exercise the supplied voice path with real offline fixture speech.
   const {PNG}=require('pngjs')
