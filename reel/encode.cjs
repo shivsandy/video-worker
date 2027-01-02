@@ -14,8 +14,14 @@ async function render(story,dir,report=async()=>{},checkpoint,cache,stage){
  fs.copyFileSync(require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf'),dir+'/DejaVuSans-Bold.ttf')
  fs.writeFileSync(dir+'/fonts.conf','<fontconfig><dir>'+dir+'</dir><cachedir>'+dir+'</cachedir></fontconfig>')
  const vf="scale="+width+":"+height+":flags=neighbor"+(fs.readFileSync(dir+'/captions.srt','utf8').trim()?",subtitles=captions.ass:fontsdir=.":'')
- const child=spawn(ff,['-v','error','-f','rawvideo','-pix_fmt','rgb24','-s',w+'x'+h,'-r',String(fps),'-i','-','-f','f32le','-ar','48000','-ac','2','-i','mix.raw','-vf',vf,'-c:v','libx264','-preset',long?'superfast':preset,'-threads',String(process.env.VERCEL?2:Math.min(4,require('node:os').availableParallelism())),'-crf',String(crf),'-maxrate',kbps+'k','-bufsize',2*kbps+'k','-pix_fmt','yuv420p','-c:a','aac','-b:a','160k','-movflags','+faststart','reel.mp4'],{cwd:dir,env:{PATH:process.env.PATH,FONTCONFIG_FILE:dir+'/fonts.conf'},stdio:['pipe','ignore','inherit'],windowsHide:true})
+ const child=spawn(ff,['-v','error','-f','rawvideo','-pix_fmt','rgb24','-s',w+'x'+h,'-r',String(fps),'-i','-','-f','f32le','-ar','48000','-ac','2','-i','mix.raw','-vf',vf,'-c:v','libx264','-preset',long?'superfast':preset,'-threads',String(process.env.VERCEL?2:Math.min(4,require('node:os').availableParallelism())),'-crf',String(crf),'-maxrate',kbps+'k','-bufsize',2*kbps+'k','-pix_fmt','yuv420p','-c:a','aac','-b:a','160k','-movflags','+faststart','reel.mp4'],{cwd:dir,env:{PATH:process.env.PATH,FONTCONFIG_FILE:dir+'/fonts.conf'},stdio:['pipe','ignore','pipe'],windowsHide:true})
  const finished=new Promise(resolve=>child.once('close',resolve))
+ let diagnostics=''
+ child.stderr.on('data',chunk=>{diagnostics=(diagnostics+chunk.toString()).slice(-2048)})
+ function failure(){
+  const detail=diagnostics.trim().split(/\r?\n/).filter(Boolean).slice(-2).join(' ').replace(/https?:\/\/\S+|\/[^ ]+|[\w-]{32,}/g,'[redacted]').slice(0,195)
+  return Error('FFmpeg failed: '+(detail||pipeError?.code||'encoder exited without output'))
+ }
  let pipeError
  // Leave headroom for upload and final job persistence before the platform deadline.
  const deadline=setTimeout(()=>{pipeError=Error('Video encoding timed out');child.kill('SIGKILL')},process.env.VERCEL?185000:900000)
@@ -60,9 +66,17 @@ async function render(story,dir,report=async()=>{},checkpoint,cache,stage){
   }
   child.stdin.end()
   await report(frames)
-  if((await finished)!==0||pipeError)throw Error('FFmpeg failed. Check free disk space and subtitle support.')
+  if((await finished)!==0||pipeError)throw failure()
   await stage?.({stage:'verifying',progress:93})
   story.verification=await require('./verify.cjs').verify(dir,{width,height,fps,duration:story.duration},story.captionCount)
+ }catch(e){
+  if(pipeError?.message==='Video encoding timed out')throw pipeError
+  if(e.code==='EPIPE'||e===pipeError||e.code==='ERR_STREAM_DESTROYED'){
+   child.stdin.destroy()
+   await finished
+   throw failure()
+  }
+  throw e
  }finally{clearTimeout(deadline);child.stdin.destroy();child.kill('SIGKILL');await finished;fs.rmSync(dir+'/mix.raw',{force:true})}
 }
 module.exports={render}

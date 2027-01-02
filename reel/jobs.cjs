@@ -44,7 +44,7 @@ function problem(e){
  if(e?.constructor?.name==='BusyError')return {error_code:'RENDER_BUSY',retryable:true,error:message}
  if(message.startsWith('Storage budget'))return {error_code:'STORAGE_BUDGET',retryable:false,error:message}
  if(/^Kokoro unavailable|^Edge speech/.test(message))return {error_code:'SPEECH_UNAVAILABLE',retryable:true,error:message}
- if(/^FFmpeg failed|^Video encoding timed out|^Quality (verification|preflight) failed/.test(message))
+ if(/^Invalid export:|^Incomplete video export|^FFmpeg failed|^Video encoding timed out|^Quality (verification|preflight) failed/.test(message))
   return {error_code:'ENCODE_FAILED',retryable:true,error:message.slice(0,240)}
  if(e instanceof InputError&&/fresh assistant|asset kit/i.test(message))return {error_code:'ASSET_INPUT',retryable:false,error:message}
  if(e instanceof InputError||/^(Shorten narration|Speech exceeds)/.test(message))

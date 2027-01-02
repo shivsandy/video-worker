@@ -9,7 +9,9 @@ function direct(shot,line){
  const cue=shot.expressions?.find(e=>e.actor===line.speaker&&line.at>=e.at&&line.at<e.at+e.duration)
  const role=shot.cast?.findIndex(c=>c.id===line.speaker)??-1
  const text=line.subtitle
- const inferred=/\b(quiet|hush|whisper)\b/i.test(text)?'whisper':
+ const inferred=/\b(?:we made it|safe at last|we did it|welcome home)\b/i.test(text)?'happy':
+  /\b(?:wait|watch out|look out)!/i.test(text)?'shout':
+  /\b(?:lost|alone|missed you)\b/i.test(text)?'sad':/\b(quiet|hush|whisper)\b/i.test(text)?'whisper':
   /\b(uh|um)\b|…|\.\.\./i.test(text)?'hesitant':
   /\b(exhausted|out of breath)\b/i.test(text)?'exhausted':
   /\b(terrified|afraid|scared)\b/i.test(text)?'fear':

@@ -12,7 +12,7 @@ Install with npm ci. Run node --test test/reel.test.cjs for offline checks. The 
 
 ## Render reliability
 
-The initial private job write disallows overwrites. Two submissions with the same request_id share a job. Without a key, identical normalized plans and art reuse the job during retention. Set a fresh request_id to intentionally render again. Treat all IDs as opaque. Progress counts frames sent to FFmpeg, sampled every four seconds and on stage transitions. ETA estimates remaining frame generation only.
+The initial private job write disallows overwrites. Two submissions with the same request_id share a job. Without a key, automatic generation creates a new job on every submission. Reuse a key only for network retries of that same submission. Treat all IDs as opaque. Progress counts frames sent to FFmpeg, sampled every four seconds and on stage transitions. ETA estimates remaining frame generation only.
 
 Status reads never start work. For a failed job with retryable=true, send {"retry_job_id":"..."} to create one child attempt. Repeated requests for the same parent return that child. A retry of a failed child uses its new ID. Validated plans stay private until success, non-retryable failure or expiry. Speech fragments are eligible for deletion after 45 minutes. Interrupted video encoding starts from frame zero. Legacy jobs and custom-art submissions lack a recovery plan.
 
@@ -70,7 +70,7 @@ Hosted asynchronous renders without raw artwork use the reel-render queue. Messa
 
 Two private leases limit concurrent renders. Earlier waiting jobs have priority where visible, with no strict FIFO guarantee. Jobs have 20 minutes to start. A worker interrupted beyond its 330-second lease can restart once from the saved storyboard. Explicit failures require a retry. Queue deliveries and Blob operations consume plan quotas. Cancellation requires cancel_pixel_reel with job_id, created and confirm=true. A running encoder stops at its next progress checkpoint. Start a cancelled job again with a new request_id.
 
-Optional cache_scenes stores compressed procedural pixels before subtitles and transitions in private Blob storage until expiry cleanup. Limits are 120 frames and 3 MB per chunk, 8 MB of writes per export. Enable it before the first render. Edit a scene in the timeline and submit the updated storyboard with a fresh request ID or no ID. Matching scenes can skip drawing, including on retries. Encoding and audio assembly still run. First renders may be slower. Studio Auto selects a profile by storage headroom and duration. Usage shows the app budget, not monthly hosting or transfer quotas.
+Scene caching is disabled. Generated frames and speech stay within the current job.
 
 The optional video-worker Actions workflow is manual and public. Never supply sensitive content. It accepts storyboard JSON with scenes and an explicit public-output choice on main. It exports a one-day artifact without private storage credentials. Vercel does not dispatch private jobs to GitHub.
 
@@ -147,14 +147,14 @@ Use get_pixel_reel with the original job_id. If a session only exposes generate_
 
 Call `plan_pixel_story` with an English prompt. It returns a renderable storyboard separately from an advisory production blueprint. No model call, upload, Blob write or background callback occurs during planning. The connected assistant supplies creative writing and research where available. Studio alone uses the local rule-based draft.
 
-1. Inspect `blueprint.questions` and `asset_requests`. Gather supported cast palettes, references, voice and sound requirements in the client first. Use the asset kit below to check media before submission. Report unavailable assets and any procedural fallback.
+1. Review the blueprint. Omit asset_kit for generated assets.
 2. Refine the screenplay with the original prompt, cast, optional roles (id, goal, temperament, relationship) and scenes. Roles guide the assistant and are not included in render jobs. Submit all scene durations or none. Dialogue and sound cues use scene-relative seconds. Sound cues describe intended action onsets, not measured contact frames.
-3. Check `blueprint.renderer.ready`. Use procedural scenes for 3D and 2.5D. Validate and submit the storyboard with its original asset kit.
+3. Check renderer availability and use procedural mode for depth and voxel scenes.
 4. Download the MP4 and captions within 45 minutes of completion. Existing jobs retain their recorded deadlines. Link expiry is enforced independently of queued storage deletion, which can run later. The storage provider's day-based TTL is a backup.
 
 ## Assistant asset kits
 
-Start with `plan_pixel_story` and `"asset_kit":{"policy":"wait"}`. Gather the requested files using the connected assistant's available tools. Studio also imports files and saves a reusable JSON kit locally. The server never calls an assistant or downloads a source URL. The assistant must review the sources and integrate facts into dialogue. Research accepts up to eight `{fact,source}` records with HTTPS URLs. Source validation only checks syntax.
+For optional custom media, plan with asset_kit set to policy wait.
 
 Send the same kit on each call. Inspect `assets.requests` for missing subjects and global zero-based voice lines. Re-plan with the revised kit until `assets.ready`. Planning writes nothing, and returned storyboards contain an empty wait placeholder instead of duplicating media. Replace it with the actual kit before validation and rendering. Choose fallback only with approval. Clients without kits retain existing local behavior.
 
@@ -216,3 +216,6 @@ Production renders require a new `asset_kit` with `policy: "wait"`. The assistan
 ## Phase 6 quality gates
 
 Every render performs deterministic scene-duration, timeline, and dialogue preflight checks before encoding, followed by frame-count, audio-clock, subtitle-count and nonempty-MP4 checks before uploading. Failed quality gates reject the export instead of publishing it. Successful jobs expose a compact `quality_report` without raw assets. Existing FFmpeg packet verification remains authoritative. This does not measure subjective artistic quality or AI asset originality.
+
+## Automatic scene generation
+Omit asset_kit for fresh artwork, speech, score and effects. Battle and reel scenes use the procedural renderer for generated jobs. User-provided art and explicit kit requests stay on their own paths. A job-specific seed varies design details and keeps locations stable across shots. Regeneration is available through plan_pixel_story with a supplied storyboard and zero-based regenerate_scene. It changes the selected camera, transition, scenery seed and eligible gestures, preserving script and timing. Handshake requires two free actors and 2D. Unsupported photorealistic requests need an explicit supported format. This is a rule-based planner.

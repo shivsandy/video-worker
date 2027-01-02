@@ -5,12 +5,12 @@ const {profile}=require('./profiles.cjs')
 const {estimatedBytes}=require('./admission.cjs')
 const {settings,interactions,accessories,views}=require('./stage.cjs')
 const locations=[...settings,...places,'city','street','room','kitchen']
-const catalog={interactions,accessories,views,characters,props,locations,actions}
+const catalog={capabilities:{renderers:['2d','2.5d','3d'],depth:'procedural voxel only',automatic_assets:['procedural','battle','reel'],speech:['kokoro','edge','auto'],seconds:[15,90],max_scenes:18,scene_regeneration:'plan_pixel_story.regenerate_scene',persistent_asset_cache:false},interactions,accessories,views,characters,props,locations,actions}
 const fail=message=>{throw new InputError(message)}
 function draft(input,warnings){
  const prompt=input.prompt
  if(typeof prompt!=='string'||!prompt.trim()||prompt.length>4000)fail('Provide 1–4000 characters.')
- const directed=require('./script.cjs').read(input,locations,warnings)||require('./screenplay.cjs').compile(input,locations,warnings)
+ const directed=require('./script.cjs').read(input,locations,warnings)||require('./sequence.cjs').journey(input,locations,warnings)||require('./screenplay.cjs').compile(input,locations,warnings)
  if(directed)return directed
 
  const taj=/taj mahal/i.test(prompt),cake=/cake|baking/i.test(prompt)
@@ -85,12 +85,13 @@ function inspect(operation,input={}){
  const warnings=[]
  if(operation!=='plan_pixel_story'&&(!Array.isArray(input.scenes)||!input.prompt?.trim?.()||!input.mode||!Number.isInteger(input.duration)))fail('Provide prompt, duration, mode and scenes.')
  const planning=operation==='plan_pixel_story'
+ if(planning)input=require('./sequence.cjs').vary(input)
  const board=planning?(input.scenes!=null?require('./creative.cjs').authored(input):draft(input,warnings)):input
  const quality=input.quality??'standard',p=profile(quality)
  const story=plan({...board,audio_mix:input.audio_mix,renderer:input.renderer,speech_engine:input.speech_engine,shots:board.scenes})
  const assets=require('./kit.cjs').attach(story,{...input,prompt:board.prompt},planning)
  const frames=story.duration*p.fps
- const estimate={frames,estimated_seconds:Math.ceil(2+(story.renderer?1.65:1)*story.duration*({preview:.18,standard:.45,cinematic:.85}[quality])),reserved_bytes:estimatedBytes(p.kbps,story.duration)+(input.cache_scenes===true&&story.mode==="procedural"?8000000:0)}
+ const estimate={frames,estimated_seconds:Math.ceil(2+(story.renderer?1.65:1)*story.duration*({preview:.18,standard:.45,cinematic:.85}[quality])),reserved_bytes:estimatedBytes(p.kbps,story.duration)}
  if(operation==='estimate_render_cost')return estimate
  if(operation==='preview_scene'){
   const index=input.scene_index??0,at=input.at??0

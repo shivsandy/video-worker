@@ -13,7 +13,7 @@ test('assistant dialogue, exact timing, cast notes and deduplicated requests sur
  assert.equal(b.roles[0].relationship,'sister')
  assert.equal(b.asset_requests.filter(a=>a.kind==='voice').length,2)
  assert.equal(b.asset_requests.filter(a=>a.subject==='rain').length,1)
- assert.ok(b.asset_requests.every(a=>a.source==='assistant'&&a.kind!=='music'))
+ assert.ok(b.asset_requests.every(a=>a.source==='generated'&&a.kind!=='music'))
  assert.equal(b.questions.length,1)
  assert.equal(storyboard.roles,undefined)
  assert.equal(brief.scenes[0].duration,undefined)

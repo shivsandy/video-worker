@@ -62,6 +62,36 @@ function environment(shot){
   
  }
  for(let i=0;i<180;i++){const y=465+rnd(i+90)*175,x=rnd(i+14)*W;rect(bg,x,y,2+(y-460)/25,1,shade(ground,(i%2?1:-1)*18))}
+ if(room)for(let i=0;i<5;i++){
+  const h=10+Math.floor(rnd(44+i)*17)
+  rect(bg,206+i*9,341-h,7,h,shade(0x745675,Math.floor(rnd(32+i)*58)))
+ }
+ const monument=['commission','foundation','marble','dome','inlay','taj'].indexOf(loc)
+ if(monument>=0){
+  const marble=shade(0xe6ddd1,tint),shadow=shade(marble,-52)
+  rect(bg,28,413,304,32,shadow)
+  if(monument>0)rect(bg,33,399,294,18,marble)
+  if(monument>1){
+   for(const x of [51,309]){
+    rect(bg,x-8,225,16,174,marble)
+    ellipse(bg,x,225,12,14,shadow)
+    for(let i=0;i<3;i++)rect(bg,x-12,241+50*i,24,5,shadow)
+   }
+   rect(bg,85,301,190,98,marble)
+   for(let i=0;i<5;i++){
+    const x=110+i*35,y=i===2?339:354
+    ellipse(bg,x,y,13,20,shadow)
+    rect(bg,x-13,y,26,399-y,shadow)
+   }
+  }
+  if(monument>2){
+   ellipse(bg,180,265,58,56,marble)
+   poly(bg,[[145,228],[180,190],[215,228]],marble)
+   rect(bg,178,178,4,20,0xb88a42)
+  }
+  if(monument>3)for(let i=0;i<20;i++)rect(bg,92+i*9,310,4,5,0x517b86)
+  if(monument===5)poly(bg,[[163,446],[197,446],[243,640],[117,640]],0x669eaf)
+ }
  decorate(bg,shot,rect,ellipse,segment)
  world.backdrop(bg,shot,rect,ellipse,segment,poly)
  return {bg,mid,room,city,ground}
@@ -84,7 +114,7 @@ function person(b,p,ch,t,shot,index){
  const pose=acting.body(p,t,stable,emotion)
  const jump=pose.rise,y=p.y-jump
  const speech=acting.speechWeight(shot,ch.id,index,t)
- const nod=listening?Math.sin(t*4+stable)*1.7:speech*Math.sin(t*6)*1.2
+ const nod=listening?Math.sin(t*4+stable)*1.7:speech*Math.sin(t*6)*1.2+(emotion==='sad'?3:emotion==='surprised'?-2:0)
  const breath=Math.sin(t*3+stable%4)*1.5+(p.load||0)*8
  const damage=(shot.wear?.[ch.id]||0)+(shot.contacts||[]).filter(e=>e.at<=t&&!e.blocked&&e.target===ch.id).length
  const reach=p.gait?Math.max(Math.abs(p.gait.feet[0][0]),Math.abs(p.gait.feet[1][0])):0
@@ -147,6 +177,7 @@ function person(b,p,ch,t,shot,index){
  rect(b,x-4,hip[1]-4,8,6,0xdcb56e)
  rect(b,x-2,hip[1]-3,4,3,outline)
  for(let j=0;j<4;j++)rect(b,x-9,hip[1]-37+j*8,3,3,accent)
+ if(ch.trim!=null)segment(b,[hip[0]-11,hip[1]-5],[hip[0]+11,hip[1]-5],4,ch.trim)
  if(artwork)reference.paint(b,artwork.chest,[shoulder[0],shoulder[1]+5],[x,hip[1]-6],32,p.side,rect)
  if(ch.accessory==='apron'||ch.accessory==='vest'){
   const c=ch.accessory==='apron'?0xd3ac74:0x433248
@@ -191,6 +222,7 @@ function person(b,p,ch,t,shot,index){
    target[0]+=(fixture.x-target[0])*press
    target[1]+=(409-target[1])*press
   }
+  if(p.hand&&i===p.side)for(let k=0;k<2;k++)target[k]+=(p.hand[k]-target[k])*p.hand[2]
   const end=chain(root,target,24,24,i,skin,10,i===-1?0:2)
   if(!artwork?.limbs)segment(b,root,[root[0]+(end[0]-root[0])*.27,root[1]+(end[1]-root[1])*.27],14,shade(cloth,-8))
   if(task&&i===dir){
@@ -234,7 +266,8 @@ function person(b,p,ch,t,shot,index){
  rect(b,head[0]+gaze-1,head[1]+1,3,4,shade(skin,-22))
  rect(b,head[0]+gaze-2,head[1]+4,5,1,shade(skin,-37))
  for(const sign of [-1,1])rect(b,head[0]+sign*10-2,head[1]+4,5,2,shade(skin,-13))
- const blink=Math.sin((t+stable%7)*1.9)>(emotion==='exhausted'?.87:.99)
+ const blinkClock=t+(shot.start||0)+stable%7
+ const blink=Math.sin(blinkClock*1.9+.31*Math.sin(blinkClock*.83))>(emotion==='exhausted'?.9:.989)
  for(let i of [-1,1]){
   if(profile&&i!==dir)continue
   if(Math.abs(pose.turn)<.45&&i!==p.side)continue
@@ -252,7 +285,9 @@ function person(b,p,ch,t,shot,index){
   segment(b,[ex-4,brow+slope],[ex+4,brow-slope],2,hair)
  }
  const shape=speaking?mouth.shape:'closed'
- const amp=speaking?mouth.open:0
+ const next=shot.visemes?.[Math.round(t*(shot.visemeFps||24))+1]
+ const amp=speaking&&mouth.active&&shape!=='closed'&&next?.speaker===mouth.speaker?
+  .8*mouth.open+.2*next.open:speaking?mouth.open:0
  const mw=shape==='round'?4:shape==='wide'?10:7
  
  ellipse(b,head[0],head[1]+10,mw/2,Math.max(1,amp*5),0x673943)

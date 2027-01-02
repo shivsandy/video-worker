@@ -9,6 +9,7 @@ function mood(shot,mode='auto'){
  const cues=[shot.expression,shot.delivery,...(shot.dialogue||[]).map(d=>d.delivery)]
  if(cues.some(x=>['angry','fear','shout','determined'].includes(x)))return 'tension'
  if(cues.some(x=>['happy','confident'].includes(x)))return 'hopeful'
+ if(shot.action==='handshake'||/\b(?:safe at last|we made it|welcome home)\b/i.test(shot.subtitle||''))return 'hopeful'
  if(shot.effects?.includes('lightning'))return 'tension'
  return 'quiet'
 }

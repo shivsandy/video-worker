@@ -2,7 +2,7 @@
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)}
 const lerp=(a,b,t)=>a+(b-a)*t
-const actions=['sprint','turn','sit','stand','gesture','land','fly','recover','knockback','idle','walk','run','dash','talk','discover','standoff','clash','transform','finisher','punch','kick','block','dodge','jump','fall','landscape','grab','throw','airkick']
+const actions=['sprint','turn','sit','stand','gesture','land','fly','recover','knockback','idle','walk','run','dash','talk','discover','standoff','clash','transform','finisher','punch','kick','block','dodge','jump','fall','landscape','grab','throw','airkick','handshake']
 const attacks=['clash','finisher','punch','kick','grab','throw','airkick']
 function interpolate(keys,t){
  if(t<=keys[0].time)return keys[0].angles
@@ -83,6 +83,15 @@ function staging(shot,t,count){
   if(key)travel=x-key.from
   return {...state(shot,move,t,i),gait:key?require("./gait.cjs").sample(key,x):null,x,travel,y:500,side:key?Math.sign(key.to-key.from)||side:moving&&!move.actor?1:side,action,phase:p,strike:i===attacker?strike:0,hit:action==='knockback'?Math.sin(Math.PI*p):i===victim&&p>=.48&&p<.75?strike:0}
  })
+ if(shot.action==='handshake'&&people.length===2){
+  const u=t/shot.duration,reach=smooth(Math.min(u,1-u)*4)
+  for(const [i,a] of people.entries()){
+   a.side=i?-1:1
+   a.x=180-a.side*(68-21*reach)
+   a.gait=require('./gait.cjs').sample({from:180-a.side*68,to:180-a.side*47},a.x)
+   a.hand=[180,416+3*Math.sin(t*8),reach]
+  }
+ }
  if(hit&&move.actor&&move.target){
   require('./contact.cjs').animate(shot,move,people)
   // Sample the same planted steps in reverse on withdrawal. Grip and

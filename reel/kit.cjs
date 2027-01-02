@@ -140,12 +140,13 @@ module.exports={prepare,receipt,restore,pack,background}
 
 // Never cache generated frames or audio. A retry can reproduce its own design.
 function generate(story,root){
- const bytes=key=>createHash('sha256').update(JSON.stringify([root,story.prompt,key])).digest()
+ const bytes=key=>createHash('sha256').update(JSON.stringify([root,story.designBrief,key])).digest()
  story.generationSeed=bytes('audio').readUInt32BE()
  const seen=new Set()
  for(const shot of story.shots){
   const env=shot.environment||{}
   shot.environment={...env,seed:bytes(['location',shot.location,env.seed??0]).readUInt16BE()}
+  if(!shot.cast?.length&&!shot.explicitCast&&shot.action!=='landscape')shot.cast=[{id:'narrator'}]
   for(const c of shot.cast||[]){
    if(seen.has(c))continue
    seen.add(c)
@@ -155,6 +156,9 @@ function generate(story,root){
     c[key]='#'+base.slice(1).match(/../g).map((v,j)=>
      Math.max(0,Math.min(255,parseInt(v,16)+(palette[i*3+j]%43)-21)).toString(16).padStart(2,'0')).join('')
    }
+   c.build??=['slim','athletic','stocky'][palette[12]%3]
+   c.accessory??=['vest','cap','scarf','none','cape'][palette[13]%5]
+   c.trim=palette.readUIntBE(14,3)
    c.hairstyle??=['short','spiky','long'][palette[10]%3]
   }
  }
@@ -163,10 +167,8 @@ module.exports.generate=generate
 
 function attach(story,input,planning=false){
  if(/\b(?:no|without) (?:background )?music\b/i.test(input.prompt||''))story.muteScore=true
- if(input.asset_kit==null&&story.mode==='procedural'&&story.shots.length){
-  story.generateFresh=true
-  return
- }
+ require('./sequence.cjs').prepare(story,input)
+ if(story.generateFresh)return
  if(input.asset_kit==null){if(planning||process.env.REEL_ALLOW_BASIC_VOICE==='1')return;fail('Supply fresh assistant-generated character, environment, voice, music and sound assets for this request.')}
  const kit=prepare(story,input.asset_kit,planning)
  const cast=[...new Map(story.shots.flatMap(s=>(s.cast||[]).map(c=>[c.id,c]))).values()]

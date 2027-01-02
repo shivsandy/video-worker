@@ -75,7 +75,10 @@ async function mix(plan,dir,checkpoint,stage){
    pan+=.18*(voicePan(shot,line,b*.01-shot.start)-pan)
    pans[b]=pan
   }
-  for(let j=0;j<len;j++)audio[Math.round(start*rate)+j]=speech.readFloatLE(j*4)
+  const offsetSamples=Math.round(start*rate)
+  if(speech.byteOffset%4===0&&offsetSamples+len<=audio.length)
+   audio.set(new Float32Array(speech.buffer,speech.byteOffset,len),offsetSamples)
+  else for(let j=0;j<len;j++)audio[offsetSamples+j]=speech.readFloatLE(j*4)
   if(shot.procedural){
    const first=Math.ceil((line.at+.09)*fps-1e-8),offset=first/fps-(line.at+.09)
    const visemes=mouthFrames(line.subtitle,parts[i].words,speech,tempo,len/rate,line.speaker,starts,parts[i].phones,fps,offset)
@@ -104,6 +107,7 @@ async function mix(plan,dir,checkpoint,stage){
    if(e.replace)customHits++
   }
   const task=shot.interaction?.kind,step=sound.surface(shot.location)
+  const shakeAt=shot.action==='handshake'?shot.duration*.25:Infinity
   let foot=0,last=-1
   for(let k=0;k<shot.duration*rate;k++){
    const j=shot.start*rate+k,t=j/rate,u=k/rate
@@ -114,7 +118,8 @@ async function mix(plan,dir,checkpoint,stage){
    if(foot<feet.length&&u>=feet[foot])last=feet[foot++]
    const walk=u-last<.23?step(u-last,noise,low):0
    const dt=task==='hammer'?(u+3*Math.PI/14)%(2*Math.PI/7):u-shot.duration*.45
-   const contact=task==='stir'?low*.19*(1+Math.sin(5*u)):dt>=0&&dt<.25?
+   const touch=u-shakeAt
+   const contact=touch>=0&&touch<.14?(.094*noise+.14*Math.sin(980*touch))*Math.exp(-38*touch):task==='stir'?low*.19*(1+Math.sin(5*u)):dt>=0&&dt<.25?
     task==='hammer'?(.18*noise+.14*Math.sin(4775*dt))*Math.exp(-27*dt):task==='crack'?.26*noise*Math.exp(-45*dt):0:0
    const block=Math.floor(j/480),pan=pans[block],speech=audio[j]
    const fade=Math.min(1,t*3,(plan.duration-t)*2)

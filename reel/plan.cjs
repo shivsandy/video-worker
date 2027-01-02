@@ -133,6 +133,7 @@ function plan(story,art={}){
    check(s.voice==null||validVoice(s.voice),label+'unsupported voice.')
    check(s.expression==null||emotions.includes(s.expression),label+'unsupported expression.')
    check(s.lighting==null||['day','dusk','night','fire'].includes(s.lighting),label+'unsupported lighting.')
+   if(action==='handshake')check(ids.length===2&&format==='2d'&&!s.moves&&!s.interaction&&!s.keyframes,label+'handshake requires two actors in 2D with free arms.')
    const members=ids.map(id=>cast.find(ch=>ch.id===id))
    if(s.dialogue!=null){
     check(!subtitle&&Array.isArray(s.dialogue)&&s.dialogue.length>=1&&s.dialogue.length<=8,label+'use either subtitle or up to eight dialogue lines.')

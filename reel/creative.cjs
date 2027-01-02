@@ -18,6 +18,7 @@ function authored(input){
 function renderer(input){
  const brief=typeof input.prompt==='string'?input.prompt:''
  const match=brief.replace(/\b(?:no|not|without)\s+(?:2\.5d|3d|voxel|2d)\b/gi,'').match(/\b(2\.5d|3d|voxel|2d)\b(?!\s+print)/i)?.[0]?.toLowerCase()
+ if(/\b(?:photorealistic|photoreal|path.traced|blender cycles)\b/i.test(brief)&&(!input.renderer||input.renderer==='auto'))throw new InputError('Photorealistic rendering is unavailable. Select 2D, 2.5D or voxel 3D explicitly.')
  const requested=input.renderer??'auto'
  if(!['auto','2d','2.5d','3d'].includes(requested))throw new InputError('Choose auto, 2d, 2.5d or 3d.')
  const selected=requested==='auto'?(match==='voxel'?'3d':match||'2d'):requested
@@ -29,7 +30,7 @@ function blueprint(input,board,story,cast,warnings){
  const direction=board.direction||{}
  const assets=new Map()
  function request(kind,subject,fallback){
-  assets.set(JSON.stringify([kind,subject]),{kind,subject,source:'assistant',fallback})
+  assets.set(JSON.stringify([kind,subject]),{kind,subject,source:story.generateFresh?'generated':'assistant',fallback})
  }
  if(input.roles!=null&&(!Array.isArray(input.roles)||input.roles.length>4||input.roles.some((r,i,a)=>!r||!cast.some(c=>c.id===r.id)||a.findIndex(v=>v.id===r.id)!==i||
   Object.entries(r).some(([key,v])=>!['id','goal','temperament','relationship'].includes(key)||typeof v!=='string'||!v.trim()||v.length>180))))throw new InputError('Supply unique cast roles with short goal, temperament or relationship notes.')
