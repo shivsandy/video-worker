@@ -66,6 +66,6 @@ function blueprint(input,board,story,cast,warnings){
   ...roles.map(r=>[r.id,r.goal,r.temperament,r.relationship].filter(Boolean).join(' — ')),
   ...shots.map(s=>[s.start+'–'+s.end+'s',s.beat,s.location,s.action,s.after,s.emotion,s.camera,s.lighting,s.score].filter(Boolean).join(' · '))].join('\n')
  return {version:1,source:input.scenes?'authored':'local draft',renderer:render,genre:direction.genre,enhanced_prompt,roles,shots,questions,
-  asset_requests:[...assets.values()],next_step:render.ready?'Gather assistant assets and refine the storyboard before rendering. Report unavailable assets and fallbacks.':'Wait for renderer support or explicit approval for 2d.'}
+  asset_requests:[...assets.values()],next_step:render.ready&&story.generateFresh?'Render directly. The worker generates fresh art, speech, score and effects for this job.':render.ready?'Gather assistant assets and refine the storyboard before rendering. Report unavailable assets and fallbacks.':'Wait for renderer support or explicit approval for 2d.'}
 }
 module.exports={authored,blueprint,renderer}
