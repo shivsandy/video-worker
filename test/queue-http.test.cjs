@@ -24,7 +24,7 @@ test('hosted queue finishes a real MP4 through background dispatch, without poll
   story.verification={frames:180,audio_samples:720000,captions:0}
   story.audioReport={channels:2,sample_rate:48000,lines:0,warnings:[]}
   await report(180)
- }}},'@vercel/functions':{waitUntil:task=>tasks.push(task)},'@vercel/blob':blob,
+ }},'@vercel/functions':{waitUntil:task=>tasks.push(task)},'@vercel/blob':blob,
   '@vercel/queue':{send:async(topic,body)=>messages.push({topic,body}),QueueClient:class{handleNodeCallback(fn){return fn}}}}
  const original=Module._load,env=process.env
  process.env={...env,VERCEL:'1',WORKER_SECRET:'fixture',REELS_STORE_ID:'fixture'}
