@@ -136,4 +136,4 @@ function collision(s,m){
  }
  return {limb:['leftArm','rightArm','leftLeg','rightLeg'][pin.index],gap:+gap.toFixed(3),error:+pin.error.toFixed(3)}
 }
-module.exports={collision,rig,solve,axes,local,add,sub,unit,mix,cross}
+module.exports={collision,rig,solve,axes,local,add,sub,unit,mix,cross,mul,dot}

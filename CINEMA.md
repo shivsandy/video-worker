@@ -131,3 +131,17 @@ Workers use private temporary folders and remove them on normal exit or
 handled errors. Unreachable nodes cause one range retry and then fail.
 Use local-test as an alias for a local protocol smoke test. A machine crash
 requires the host's temporary-file cleanup policy.
+
+### Production checks and simulation limits
+
+The Cycles exporter bakes an anchored 9 × 13 cape grid with stretch, shear,
+bending, torso and floor constraints. Movement of feet drives a damped
+surface wave simulation, overlaid on directional waves. Upper arm and thigh
+volume responds to joint angles with activation and relaxation times.
+These are stylized surface effects. They do not model self-collisions,
+anatomical tissue, volumetric fluids, or a photoreal human face.
+
+The distributed check builds two disjoint ranges on separate CI runners
+from a synthetic fixture and verifies the combined MP4 frame count.
+It never sends a private user story or audio to CI. This check exercises
+the frame protocol and assembly, independently of SSH host configuration.

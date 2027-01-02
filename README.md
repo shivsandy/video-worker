@@ -235,3 +235,10 @@ saving a job. verify_direct runs the same render and returns only its
 quality and cleanup report. Both modes require WORKER_SECRET and support
 15–60 seconds. Input kits are disabled. Saved jobs still require active
 private Blob service. Direct exports cannot be resumed after disconnect.
+
+For direct retries, the Studio creates a fresh UUID v4 in direct_id on
+every new submission. Repeating that ID with the same inputs reconstructs
+the design in an independent temporary directory. No media is reused.
+The gateway relays X-Reel-Bytes for download integrity checks. Update the
+worker before the Studio. A suspended store prevents all saved-job
+operations even if a usage listing still works.

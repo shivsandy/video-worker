@@ -154,9 +154,30 @@ def place(i, item, role="solid"):
         o.rotation_euler = (0,0,rest[0] if rest else 0)
 
 # Deep-water gravity waves sampled at absolute time for independent workers.
-def water_surface(t):
+cloth_pool = []
+def garments(items):
+    for index, item in enumerate(items):
+        coords = [convert(p)/100 for p in item["vertices"]]
+        if index == len(cloth_pool):
+            grid = bpy.data.meshes.new("Woven cape")
+            faces = [(i,i+1,i+10,i+9) for i in range(108) if i%9 != 8]
+            grid.from_pydata(coords,[],faces)
+            for face in grid.polygons: face.use_smooth = True
+            grid.materials.append(mat(item["tint"],"fabric"))
+            cape = bpy.data.objects.new("Cape",grid)
+            s.collection.objects.link(cape)
+            cape.modifiers.new("Hem","SOLIDIFY").thickness = .004
+            cloth_pool.append(cape)
+        cape = cloth_pool[index]
+        cape.hide_render = False
+        cape.data.materials[0] = mat(item["tint"],"fabric")
+        for v,p in zip(cape.data.vertices,coords): v.co = p
+        cape.data.update()
+    for cape in cloth_pool[len(items):]: cape.hide_render = True
+
+def water_surface(t,ripples):
     if "waves" not in meshes:
-        bpy.ops.mesh.primitive_grid_add(x_subdivisions=128,y_subdivisions=128,size=1)
+        bpy.ops.mesh.primitive_grid_add(x_subdivisions=160,y_subdivisions=160,size=1)
         grid = bpy.context.object
         meshes["waves"] = grid.data
         grid.data.use_fake_user = True
@@ -167,6 +188,12 @@ def water_surface(t):
         x,y = vertex.co.x*50,vertex.co.y*50
         vertex.co.z = sum(a*math.sin(k*(x*math.cos(theta)+y*math.sin(theta))-math.sqrt(9.81*k)*t)
                           for a,k,theta in ((.034,2.1,.3),(.017,3.8,1.4),(.009,5.2,-.7)))
+        if ripples and abs(x)<10 and abs(y)<10:
+            u,v = (x+10)*3.2,(y+10)*3.2
+            i,j = int(u),int(v)
+            a,b = u-i,v-j
+            n = i+65*j
+            vertex.co.z += ((1-b)*((1-a)*ripples[n]+a*ripples[n+1])+b*((1-a)*ripples[n+65]+a*ripples[n+66]))/10000
     grid.update()
 
 os.makedirs(output,exist_ok=True)
@@ -177,10 +204,11 @@ with open(manifest, encoding="utf8") as stream:
         target = os.path.join(output, f"{index:06d}.png")
         if os.path.isfile(target) and os.path.getsize(target)>0: continue
         f = json.loads(line)
+        garments(f.get("fabric",[]))
         water = f["location"] in ("river","waterfall","beach") and advanced
         boxes = f["boxes"] + [[0,-3,0,5000,6,5000,0x526c61 if not water else 0x286a83]]
         if water:
-            water_surface((index+settings.get("frame_offset",0))/fps)
+            water_surface((index+settings.get("frame_offset",0))/fps,f.get("ripples"))
             boxes[-1] = [0,-2,0,5000,100,5000,0x286a83,0,None,"waves"]
         for i,box in enumerate(boxes):
             role = "terrain" if i < f["baseCount"] or i == len(boxes)-1 else "fabric"

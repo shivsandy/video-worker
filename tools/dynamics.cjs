@@ -1,7 +1,19 @@
 // Sequential secondary motion baked into the job manifest before partitioning.
 const {local,mix,sub,unit,cross}=require('../reel/rig3d.cjs')
 function dynamics(fps){
- const history=new Map()
+ const history=new Map(),capes=new Map(),muscles=new Map(),contacts=new Map()
+ const {cloth,pond}=require('./surfaces.cjs')
+ const fabric=[],impulses=[]
+ let waves
+ function bake(frame,location){
+  frame.fabric=fabric.splice(0)
+  if(['beach','river','waterfall'].includes(location)){
+   waves??=pond(fps)
+   frame.ripples=waves(impulses)
+  }
+  impulses.length=0
+  return frame
+ }
  function strand(key,root,length,count,wind,back){
   let chain=history.get(key)
   if(!chain){
@@ -37,20 +49,30 @@ function dynamics(fps){
    const p=strand(c.id+'hair'+side+':'+row,local(head,skull,side*18,13,-12+row*6),7,6,wind*8+45*Math.sin(clock*4+row),-140)
    for(let j=1;j<p.length;j++)segment(p[j-1],p[j],7-j*.45,7,hair,'hair')
   }
-  if(['cape','scarf'].includes(c.accessory)){
-   const cape=c.accessory==='cape',columns=cape?8:1
-   for(let k=0;k<columns;k++){
-    const root=local(spine,frame,cape?((k+.5)/columns-.5)*w:-13,1,-19)
-    const p=strand(c.id+'cloth'+k,root,9,8,wind*6+65*Math.sin(clock*3+k*.2),-280*frame[2][2])
-    for(let j=1;j<p.length;j++)segment(p[j-1],p[j],cape?w/columns+2:9,4,cape?suit:0xe14a35,'fabric')
-   }
+  if(c.accessory==='cape'){
+   if(!capes.has(c.id))capes.set(c.id,cloth(9,13,w/8,6))
+   fabric.push({tint:suit,vertices:capes.get(c.id)(r,fps)})
+  }else if(c.accessory==='scarf'){
+   const p=strand(c.id+'cloth',local(spine,frame,-13,1,-19),9,8,wind*6+65*Math.sin(clock*3),-280*frame[2][2])
+   for(let j=1;j<p.length;j++)segment(p[j-1],p[j],9,4,0xe14a35,'fabric')
   }
-  for(const [a,b,c] of r.limbs.slice(0,2)){
-   const u=unit(sub(a,b)),v=unit(sub(c,b))
+  for(const [i,[a,b,end]] of r.limbs.entries()){
+   const key=c.id+':'+i
+   if(i>=2){
+    const down=end[1]<=10
+    if(down&&!contacts.get(key))impulses.push([end[0],-end[2]])
+    contacts.set(key,down)
+   }
+   const u=unit(sub(a,b)),v=unit(sub(end,b))
    const flex=(1+u.reduce((sum,x,i)=>sum+x*v[i],0))/2
-   segment(mix(a,b,.15),mix(a,b,.85),13+4*flex,13+4*flex,suit,'fabric')
+   const previous=muscles.get(key)??flex
+   const activation=previous+(flex-previous)*(1-Math.exp(-1/(fps*(flex>previous?.045:.105))))
+   muscles.set(key,activation)
+   const width=(i<2?13:16)*Math.sqrt(1/(1-.32*activation))
+   const margin=.06+.14*activation
+   segment(mix(a,b,margin),mix(a,b,1-margin),width,width,i<2?suit:0x38405c,'fabric')
   }
  }
- return {actor,strand}
+ return {actor,strand,bake}
 }
 module.exports={dynamics}

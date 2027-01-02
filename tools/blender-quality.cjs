@@ -15,6 +15,7 @@ function options(input={},quality='preview',engine='cycles'){
  return {...p,style,preview_filter:quality==='preview'&&style!=='classic',samples:quality==='preview'&&style!=='classic'?4:p.samples,denoise:input.denoise??process.env.BLENDER_DENOISE==='1',fog:input.atmosphere===false?0:p.fog}
 }
 function stageFrame(frame,shot,baseCount){
+ if(shot.secondary)shot.secondary.bake(frame,shot.location)
  return {...frame,baseCount,location:shot.location,lighting:shot.lighting||'day',effects:shot.effects||[]}
 }
 function videoFilter(settings,captions){
