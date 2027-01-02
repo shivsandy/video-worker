@@ -92,7 +92,7 @@ async function mix(plan,dir,checkpoint,stage){
  const sound=require('./sound.cjs'),gain=sound.duck(audio)
  const scoreEngine=require('./score.cjs'),impactEngine=require('./impact-audio.cjs')
  const levels=scoreEngine.setup(plan),music=scoreEngine.compose(plan,media.score,levels)
- let voiceEnergy=0,scoreEnergy=0,seed=34,low=0,footsteps=0,customHits=0
+ let voiceEnergy=0,scoreEnergy=0,seed=plan.generationSeed??34,low=0,footsteps=0,customHits=0
  const types=new Map()
  for(const shot of plan.shots){
   const foley=stereo.foley(shot),ambience=sound.ambience(shot,false)
