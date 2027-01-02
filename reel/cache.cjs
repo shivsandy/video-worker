@@ -13,7 +13,7 @@ function cache(store,stats,blob=require('@vercel/blob')){
   // Static scenes can move. Directed opening shots and time-dependent
   // environments need the same clock context as a fresh render.
   const start=timed?shot.start:shot.camera==='directed'&&shot.start===0?1:0
-  const key='frames/v13/'+digest([{...shot,start,transition:null},w,h,fps])+'.bin'
+  const key=(shot.renderer?'frames/v14/':'frames/v13/')+digest([{...shot,start,transition:null},w,h,fps])+'.bin'
   const limit=3000000
   try{
    const row=await blob.get(key,{...store,useCache:false})

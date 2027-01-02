@@ -168,7 +168,7 @@ Send the same kit on each call. Inspect `assets.requests` for missing subjects a
 
 Use procedural mode and set `renderer` to `3d` for perspective or `2.5d` for orthographic depth. Use `2d` for existing sprites, diagrams and fixed-art scenes. Auto recognizes 3D, voxel, 2.5D and 2D in the brief and otherwise preserves 2D. The same field controls shot previews, MP4s and local exports. Try a 15-second procedural walk through a forest with an orbit camera.
 
-The worker draws cuboids into a depth buffer on the CPU. Perspective orbit turns once per scene. Orthographic shots preserve depth with a fixed viewing angle. Use wide, track, close, high, low, pan, push, pull or directed cameras. The geometry shares stage movement, dialogue timing and impact events with the existing engine. 360 × 640 artwork (540 × 960 for cinematic) scales with nearest-neighbor sampling to the selected output. A flat supplied background serves as the distant sky. Character silhouettes inform palettes and sampled torso blocks, not an exact full-body reconstruction. Props use simple blocks. Lighting, shadows, reflections, fog, clouds of debris and impact damage are approximations. The new rig does not reproduce every 2D keyframe, hand interaction or costume detail. Choose 2D for those features. No paid service or GPU is required.
+The worker draws cuboids into a depth buffer on the CPU. Perspective orbit turns once per scene. Orthographic shots preserve depth with a fixed viewing angle. Use wide, track, close, high, low, pan, push, pull or directed cameras. The geometry shares stage movement, dialogue timing and impact events with the existing engine. 360 × 640 artwork (540 × 960 for cinematic) scales with nearest-neighbor sampling to the selected output. A flat supplied background serves as the distant sky. Character silhouettes inform palettes and sampled torso blocks, not an exact full-body reconstruction. Props use simple blocks. Lighting, shadows, reflections, fog, clouds of debris and impact damage are approximations. The voxel rig approximates hand interactions and costume details. Choose 2D for those features. No paid service or GPU is required.
 
 Long jobs can exceed free compute capacity. The renderer reports errors instead of switching dimensions. Use local export or the existing manual public workflow for non-private scenes when cloud capacity is constrained. Keep private assets out of public workflow inputs.
 
@@ -178,3 +178,11 @@ For a local geometry review using Blender 4.3, run the following commands. The l
 node tools/voxel-frame.cjs story.json frame.json 2
 blender -b -t 3 --python-exit-code 1 -P tools/blender-voxel.py -- frame.json frame.png
 ```
+
+## Articulated voxel performance
+
+For 3D and 2.5D procedural scenes, validate the storyboard and open Combat timing in Studio. Choose a contact, dodge or landing to inspect it before export. The preview uses the exact requested pose time without subtitles or mixed speech. A final frame may sample slightly earlier or later at the selected frame rate.
+
+The rig solves shoulders, elbows, wrists, hips, knees and ankles in three dimensions. Per-limb keyframes use the existing eight radians and interpolate without stretching bones. During a confirmed contact the hand or foot follows the planned target, then returns to authored animation. Existing combat styles and defenses drive timing, counters, knockback and linked grabs and throws. Facial expressions, gaze, jaw movement, hair and clothing are procedural. Finger motion is simplified.
+
+The worker checks the attacking endpoint against the oriented head or torso, or a blocking hand, at the planned contact. Confirmed combat rows include limb, contact_at in scene seconds and target_error in stage units. The at field gives landing time for throws. A missed or evaded strike causes no impact cue. This is event-based contact validation, not a continuous rigid-body simulation. Multiple actors may overlap outside attacks. Clothing is animated without cloth collision. The original 2D motion path is unchanged.

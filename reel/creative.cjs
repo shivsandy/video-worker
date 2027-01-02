@@ -25,7 +25,7 @@ function renderer(input){
 }
 function blueprint(input,board,story,cast,warnings){
  const render=renderer(input)
- if(render.selected!=='2d')warnings.push('Voxel actors use cast colors and procedural geometry. Reference artwork supplies palette guidance. Choreography is approximate.')
+ if(render.selected!=='2d')warnings.push('Articulated voxel actors use cast colors and sampled costumes. Review contact times, expressions and keyframes before rendering.')
  const direction=board.direction||{}
  const assets=new Map()
  function request(kind,subject,fallback){

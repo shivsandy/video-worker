@@ -47,6 +47,7 @@ function review(shots){
   const outcome=!contact?(m.defense==='dodge'?'dodged':'missed'):contact.blocked?'blocked':
    m.landing?'landed':m.action==='grab'?'held':'hit'
   rows.push({scene:i+1,actor:m.actor,target:m.target,action:m.action,outcome,
+   ...(contact?.spatial?{limb:contact.spatial.limb,contact_at:contact.at,target_error:contact.spatial.error}:{}),
    at:+(hit?.at??m.at+m.duration/2).toFixed(4),...(hit?{point:hit.point.map(Math.round)}:{})})
  }
  return rows

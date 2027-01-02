@@ -191,7 +191,7 @@ function plan(story,art={}){
  check(cursor===duration,'Scenes total '+cursor+' seconds. Match '+duration+' seconds or omit all scene timings.')
  check(shots.reduce((n,s)=>n+(s.dialogue?.length|| (s.subtitle?1:0)),0)<=48,'Use at most 48 spoken lines per video.')
  if(procedural){
-  require('./contact.cjs').prepare(shots)
+  require('./contact.cjs').prepare(shots,format!=='2d')
   require('./environment.cjs').compile(shots,InputError)
  }
  if(format!=='2d')for(const shot of shots){

@@ -36,7 +36,7 @@ test('four-person high angle and empty landscape geometry stay finite',()=>{
  for(const characters of [[],['a','b','c','d'].map(id=>({id}))]){
   const s=plan({...board,characters,shots:[{location:'city',camera:'high',action:characters.length?'talk':'landscape',characters:characters.map(c=>c.id)}]}).shots[0]
   const f=sample(s,1)
-  assert.ok(f.boxes.flat().every(Number.isFinite))
+  assert.ok(f.boxes.flat(Infinity).every(Number.isFinite))
   assert.ok(Number.isFinite(f.camera.d))
  }
 })

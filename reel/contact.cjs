@@ -64,7 +64,7 @@ function impact(m,e){
  const x=throwX(m.opponent,Math.sign(m.opponent-m.origin),flight,e.force)
  return {at,point:[x,500],target:e.target,blocked:false,breaks:true,landing:true}
 }
-function prepare(shots){
+function prepare(shots,spatial=false){
  const damage=Object.create(null),broken=new Map(),destroyed=new Set()
  let previous
  for(const shot of shots){
@@ -89,7 +89,17 @@ function prepare(shots){
    const event=resolve(m,shot.cast)
    if(!event)continue
    if(m.action==='finisher')event.ability=shot.cast.find(c=>c.id===m.actor).ability
-   m.contact=event;shot.contacts.push(event)
+   m.contact=event
+   if(spatial){
+    const sample=require('./rig3d.cjs').collision(shot,m)
+    if(!sample||sample.gap>0){
+     delete m.contact
+     if(m.fromGrip){delete prior.toThrow;delete m.fromGrip}
+     continue
+    }
+    event.spatial=sample
+   }
+   shot.contacts.push(event)
    if(!event.blocked)damage[m.target]=Math.min(3,(damage[m.target]||0)+1)
    const hit=impact(m,event)
    if(!hit)continue

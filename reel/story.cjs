@@ -97,7 +97,7 @@ function inspect(operation,input={}){
   const shot=story.shots[index]
   if(!Number.isInteger(index)||!shot||!Number.isFinite(at)||at<0||at>=shot.duration)fail('Use a valid zero-based scene index and time within the scene.')
   const level=Math.min(2,story.shots.slice(0,index).filter(s=>s.action==='transform').length)
-  const rgb=require('./scene.cjs').scene(shot,'',level)(Math.floor(at*24))
+  const rgb=require('./scene.cjs').scene(shot,'',level)(shot.renderer?at*24:Math.floor(at*24))
   const {PNG}=require('pngjs')
   const png=new PNG({width:360,height:640})
   for(let i=0,j=0;i<rgb.length;i+=3,j+=4){png.data[j]=rgb[i];png.data[j+1]=rgb[i+1];png.data[j+2]=rgb[i+2];png.data[j+3]=255}

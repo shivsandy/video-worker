@@ -1,13 +1,12 @@
 // World units match the stage horizontally. Y is up, the camera starts at +Z.
 const {staging}=require('./motion.cjs')
-const {body,speechWeight}=require('./acting.cjs')
+const {actor}=require('./actor3d.cjs')
 const {sin,cos,PI}=Math
 function hash(s){
  let h=31
  for(const c of s)h=Math.imul(16777619,h^c.charCodeAt(0))
  return h>>>0
 }
-const rgb=(hex,base)=>hex?parseInt(hex.slice(1),16):base
 function terrain(s){
  const boxes=[],put=(...b)=>boxes.push(b)
  const seed=hash(s.location+':'+(s.environment?.seed||0))
@@ -68,62 +67,9 @@ function sample(s,t,base=terrain(s)){
  const cast=s.cast?.length||s.explicitCast?s.cast:[{id:'lead'}]
  const people=staging(s,t,cast.length)
  const boxes=base.slice(),put=(...b)=>boxes.push(b),shadows=[]
- const eye=s.visemes?.[Math.floor(t*(s.visemeFps||24))]
  if(s.action!=='landscape')people.forEach((p,i)=>{
-  const c=cast[i],seed=hash(c.id),pose=body(p,t,seed,s.expression)
-  const x=p.x-180,y=500-p.y+pose.rise,dir=p.side||1
-  const walk=p.gait?.swing??0,breath=sin(3*t+seed%9)*1.6
-  const hips=57-pose.drop,top=hips+49+breath,lean=pose.lean-(p.hit||0)*dir*14
-  const skin=rgb(c.skin,0xe5ac82),hair=rgb(c.hair,0x262237)
-  const suit=rgb(c.outfit,[0x297d87,0xb54343,0x67579c,0xbc7934][seed%4])
-  const dark=0x1a2237,trim=0xffc96a,w=c.build==='stocky'?50:c.build==='slim'?34:40
-  const speech=speechWeight(s,c.id,i,t)
-  const yaw=s.view==='back'?PI:s.view==='left'?-1.3:s.view==='right'?1.3:(cast.length>1?dir*.68:.12)*pose.turn
-  const block=(a,b,z,W,H,D,color)=>put(x+a*cos(yaw)+z*sin(yaw),y+b,z*cos(yaw)-a*sin(yaw),W,H,D,color,yaw)
-  const bone=(a,b,A,B,z,width,color)=>{
-   const steps=Math.max(1,Math.ceil(Math.hypot(A-a,B-b)/9))
-   for(let j=0;j<=steps;j++)block(a+(A-a)*j/steps,b+(B-b)*j/steps,z,width,13,width,color)
-  }
-  shadows.push([x,0,34,19])
-  block(lean*.5,hips+22,0,w,48,25,suit)
-  block(lean,top-3,0,w+7,11,30,suit)
-  const costume=s.costumes?.find(v=>v.id===c.id)
-  for(const [a,b,z,n,color] of costume?.voxels||[]){
-   const depth=29+Math.min(9,n)
-   block(lean*.5+(a-7)*w/8,hips+41-(b-10)*4.1,(z+n/2-8)*.25,w/4,8.3,depth,color)
-  }
-  block(0,hips+1,0,w+1,9,27,dark)
-  block(0,hips+1,15,10,7,4,trim)
-  block(lean,top,1,w+2,7,31,trim)
-  block(lean+6,top-14,14,6,21,3,trim)
-  const head=top+25+speech*sin(t*6)*2
-  block(lean,head,2,38,39,35,skin)
-  block(lean,head+19,0,43,14,40,hair)
-  block(lean,head+4,-15,42,30,10,hair)
-  for(let j=-2;j<=2;j++)block(lean+j*8,head+13,18,8,8+(seed>>j+2&7),6,hair)
-  if(c.hairstyle==='spiky')for(let j=-1;j<=1;j++)block(lean+j*13,head+27,0,8,10,16,hair)
-  const open=eye?.active&&(eye.speaker?eye.speaker===c.id:i===0)?eye.open:0
-  block(lean,head-10,20,10,2+open*6,2,0x672d36)
-  for(const side of [-1,1]){
-   const blink=(t+seed%17)%3.8<.11
-   block(lean+side*9,head+1,20,6,blink?1:7,2,rgb(c.eyes,dark))
-   if(!blink)block(lean+side*9+1,head+3,22,2,2,2,0xfff5ce)
-   block(lean+side*9,head+8,20,10,3,2,hair)
-   const forward=dir===side,extend=forward?(p.strike||0):0
-   const kick=/kick/.test(p.action)?extend:0
-   const step=p.gait?.feet[side<0?0:1]
-   const foot=side*11+(step?.[0]??side*walk*16)+dir*58*kick
-   const lift=10+(step?.[1]??Math.max(0,side*walk)*12)+kick*68
-   bone(side*10,hips-6,foot,lift,side*4,15,0x38405c)
-   block(foot,lift-3,side*4+4,18,14,25,dark)
-   const a=lean+side*(w/2+5),b=top-8
-   const reach=forward&&!kick?extend:0,gesture=side>0?speech*.65+pose.gesture:0
-   const hand=a+side*(5+reach*38+gesture*15-walk*10),height=b-39+reach*43+gesture*38
-   bone(a,b,hand,height,6+side*2,13,suit)
-   block(hand,height,9,15,16,16,skin)
-   block(a,b,5,17,16,22,suit)
-  }
-  if(c.accessory==='cape')for(let j=0;j<6;j++)block(lean,top-8-j*11,-18-j*3+pose.wind*j/8,w+j,12,6,suit)
+  shadows.push([p.x-180,0,34,19])
+  actor(s,t,cast,people,i,hash(cast[i].id),put)
  })
  for(const effect of s.effects||[])if(['smoke','fire','sparks','leaves'].includes(effect)){
   const warm=effect==='fire'||effect==='sparks'
@@ -140,6 +86,11 @@ function sample(s,t,base=terrain(s)){
  for(const h of s.impacts||[]){
   const dt=t-h.at
   if(dt<0||dt>.55)continue
+  if(h.ability)for(let j=0;j<16;j++){
+   const a=j*PI/8,r=dt*190
+   if(h.ability==='shockwave')put(h.point[0]-180+cos(a)*r,6,sin(a)*r,8,6,8,0xffe8ac)
+   else put(h.point[0]-180+cos(a)*r*.65,500-h.point[1]+sin(a)*r*.65+(h.ability==='flame'?dt*130:0),sin(a*3)*14,4,10,5,h.ability==='flame'?0xff7232:0x9efcff)
+  }
   for(let j=0;j<12;j++)put(h.point[0]-180+sin(j*7)*dt*136,Math.max(3,500-h.point[1]+dt*(118+j*7)-dt*dt*480),cos(j*7)*dt*112,6,6,6,j%2?0xffc368:0xa2806a)
  }
  return {boxes,shadows,camera:camera(s,t,people,cast)}

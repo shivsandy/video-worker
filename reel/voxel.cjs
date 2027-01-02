@@ -74,7 +74,7 @@ function scene(s){
    }
   }
   function draw(box,mirror){
-   let [x,y,z,W,H,D,tint,yaw=0]=box
+   let [x,y,z,W,H,D,tint,yaw=0,basis]=box
    if(mirror)y=-y
    const A=cos(yaw),B=sin(yaw)
    const d=cam.d-((x-cam.x)*S+z*C)*P-(y-cam.y)*Q
@@ -82,19 +82,24 @@ function scene(s){
    const fog=min(.89,max(0,(d-310)/(fx.includes('fog')?880:2020)))
    for(let j=0;j<8;j++){
     const U=j&1?W/2:-W/2,V=j&4?D/2:-D/2
-    const X=x-cam.x+A*U+B*V,Y=y-cam.y+(j&2?H/2:-H/2),Z=z+A*V-B*U
+    const L=j&2?H/2:-H/2
+    const X=x-cam.x+(basis?basis[0][0]*U+basis[1][0]*L+basis[2][0]*V:A*U+B*V)
+    const Y=y-cam.y+(basis?(mirror?-1:1)*(basis[0][1]*U+basis[1][1]*L+basis[2][1]*V):L)
+    const Z=z+(basis?basis[0][2]*U+basis[1][2]*L+basis[2][2]*V:A*V-B*U)
     const back=X*S+Z*C,depthZ=cam.d-back*P-Y*Q
     if(depthZ<2)return
     const k=f/(cam.ortho?cam.d:depthZ),p=points[j]
     p[0]=w/2+(X*C-Z*S)*k;p[1]=h/2-(Y*P-back*Q)*k;p[2]=1/depthZ
    }
    const relX=cam.ortho?S*1e5:cx-x,relZ=cam.ortho?C*1e5:cz-z
-   const eye=[relX*A-relZ*B,cam.ortho?Q*1e5:cy-y,relX*B+relZ*A]
+   const relY=cam.ortho?Q*1e5:cy-y
+   const eye=basis?basis.map(n=>relX*n[0]+relY*n[1]*(mirror?-1:1)+relZ*n[2]):[relX*A-relZ*B,relY,relX*B+relZ*A]
    for(let axis=0;axis<3;axis++){
     const sign=eye[axis]>0?1:-1
     if(Math.abs(eye[axis])<(axis===0?W:axis===1?H:D)/2)continue
     const face=faces[2*axis+(sign>0?1:0)]
-    const strength=axis===1?sign>0?1.21:.51:axis===0?.78-sign*(.23*A+.15*B):.87+sign*(.16*A-.21*B)
+    const normal=basis?.[axis]
+    const strength=normal ? .83+sign*(-.21*normal[0]+.38*normal[1]+.16*normal[2]):axis===1?sign>0?1.21:.51:axis===0?.78-sign*(.23*A+.15*B):.87+sign*(.16*A-.21*B)
     const glow=s.lighting==='fire'||fx.includes('fire')?.16*(1+sin(14*t+x*.02)):0
     const gain=tint===0xffbd67?1.22:(light+glow)*strength
     const color=mirror?shade(tint,.25,.64,ground):shade(tint,gain*(1-fog),fog,mist)

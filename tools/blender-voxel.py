@@ -4,7 +4,7 @@ import math
 import sys
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 source, output = sys.argv[sys.argv.index("--") + 1:]
 with open(source, encoding="utf8") as stream:
@@ -25,7 +25,12 @@ for x, y, z, w, h, d, tint, *rotation in frame["boxes"] + [[0, -3, 0, 5000, 6, 5
     bpy.ops.mesh.primitive_cube_add(size=1, location=(x, -z, y))
     obj = bpy.context.object
     obj.scale = (w, d, h)
-    obj.rotation_euler.z = rotation[0] if rotation else 0
+    if len(rotation) > 1:
+        a, b, c = rotation[1]
+        convert = lambda v: Vector((v[0], -v[2], v[1]))
+        obj.rotation_euler = Matrix((convert(a), -convert(c), convert(b))).transposed().to_euler()
+    else:
+        obj.rotation_euler.z = rotation[0] if rotation else 0
     if tint not in colors:
         mat = bpy.data.materials.new(hex(tint))
         mat.diffuse_color = [((tint >> shift & 255) / 255) ** 2.2 for shift in (16, 8, 0)] + [1]
