@@ -13,7 +13,16 @@ test('hosted queue finishes a real MP4 through background dispatch, without poll
   get:async k=>rows.has(k)?{stream:rows.get(k).data,blob:{etag:JSON.stringify(rows.get(k).etag)}}:null,
   del:async(k,o)=>{if(o?.ifMatch&&o.ifMatch!==rows.get(k)?.etag)throw Error('changed');rows.delete(k)}
  }
- const mocks={'@vercel/functions':{waitUntil:task=>tasks.push(task)},'@vercel/blob':blob,
+ // Isolate queue and FFmpeg mux validation from expensive procedural rendering.
+ // The separate QA matrix exercises the real renderer and speech pipeline.
+ const fs=require('node:fs'),frame=Buffer.alloc(360*640*3,35)
+ const mocks={'./scene.cjs':{scene:()=>()=>frame},'./mix.cjs':async(story,dir)=>{
+  fs.writeFileSync(dir+'/mix.raw',Buffer.alloc(story.duration*48000*2*4))
+  fs.writeFileSync(dir+'/captions.srt','')
+  fs.writeFileSync(dir+'/captions.ass','')
+  story.captionCount=0
+  story.audioReport={channels:2,sample_rate:48000,lines:0,warnings:[]}
+ },'@vercel/functions':{waitUntil:task=>tasks.push(task)},'@vercel/blob':blob,
   '@vercel/queue':{send:async(topic,body)=>messages.push({topic,body}),QueueClient:class{handleNodeCallback(fn){return fn}}}}
  const original=Module._load,env=process.env
  process.env={...env,VERCEL:'1',WORKER_SECRET:'fixture',REELS_STORE_ID:'fixture'}
