@@ -264,6 +264,7 @@ module.exports=async(req,res)=>{
   const kinds=[body.operation,body.job_id!==undefined&&!['delete','cancel','resume'].includes(body.operation)?body.job_id:undefined,body.retry_job_id,body.story].filter(v=>v!==undefined)
   if(kinds.length!==1)throw new InputError('Choose exactly one render, lookup, retry or storage operation.')
   if(['plan_pixel_story','validate_storyboard','estimate_render_cost','list_pixel_assets','preview_scene'].includes(body.operation))return res.status(200).json(require('../reel/story.cjs').inspect(body.operation,body.input))
+  if(['direct','verify_direct'].includes(body.operation))return await require('../reel/direct.cjs').direct(body.input,res,body.operation==='verify_direct')
   if(body.operation==='usage')return res.status(200).json(await usage(store()))
   if(body.operation==='cleanup_preview')return res.status(200).json(await cleanup(store(),readJson,false))
   if(body.operation==='cleanup'){if(body.confirm!==true)throw new InputError('Confirm cleanup after preview.');return res.status(200).json(await cleanup(store(),readJson,true,body.cleanup_token))}
@@ -285,6 +286,7 @@ module.exports=async(req,res)=>{
   const result=await task
   return res.status(result.status==='done'?200:422).json(await signed(result))
  }catch(e){
+  if(res.headersSent){res.destroy();return}
   const info=problem(e)
   if(!(e instanceof InputError))console.error('Movie request failed',e.code||e.name,info.error_code,diagnostic(e))
   return res.status(e instanceof InputError?400:503).json(info)

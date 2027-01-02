@@ -49,6 +49,7 @@ function problem(e){
  if(e instanceof InputError&&/fresh assistant|asset kit/i.test(message))return {error_code:'ASSET_INPUT',retryable:false,error:message}
  if(e instanceof InputError||/^(Shorten narration|Speech exceeds)/.test(message))
   return {error_code:'INVALID_INPUT',retryable:false,error:message}
+ if(e?.constructor?.name==='BlobStoreSuspendedError'||message.includes('This store has been suspended'))return {error_code:'STORAGE_SUSPENDED',retryable:false,error:'Vercel Blob store suspended. Use Direct download or wait for storage service to resume.'}
  if(/quota|capacity|too many|payment/i.test(message))
   return {error_code:'USAGE_LIMIT',retryable:true,error:'Usage limit reached. Check available quota before retrying.'}
  if(/blob|store|storage/i.test(String(e?.name??'')+' '+message)){
