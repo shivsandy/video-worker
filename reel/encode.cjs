@@ -2,6 +2,9 @@ const fs=require('node:fs'),{spawn}=require('node:child_process')
 const ff=require('@ffmpeg-installer/ffmpeg').path
 const {scene}=require('./scene.cjs')
 async function render(story,dir,report=async()=>{},checkpoint,cache,stage){
+ const preflight=require('./quality-gates.cjs').preflight(story)
+ if(!preflight.passed)throw Error('Quality preflight failed: '+preflight.issues.join('; '))
+ story.qualityPreflight=preflight
  const {width,height,fps,preset,crf,kbps}=require('./profiles.cjs').profile(story.quality)
  const long=story.duration>60
  const fineGrid=story.quality==='cinematic'&&story.shots.every(s=>s.procedural)
