@@ -51,8 +51,11 @@ function problem(e){
   return {error_code:'INVALID_INPUT',retryable:false,error:message}
  if(/quota|capacity|too many|payment/i.test(message))
   return {error_code:'USAGE_LIMIT',retryable:true,error:'Usage limit reached. Check available quota before retrying.'}
- if(/blob|store|storage/i.test(String(e?.name??'')+' '+message))
-  return {error_code:'STORAGE_ERROR',retryable:true,error:'Private storage unavailable. Check the worker storage connection.'}
+ if(/blob|store|storage/i.test(String(e?.name??'')+' '+message)){
+  // Expose only the provider status code, never a signed URL or credential.
+  const status=/Failed to fetch blob:\s*([45]\d\d)\b/i.exec(message)?.[1]
+  return {error_code:'STORAGE_ERROR',retryable:true,error:status?'Vercel Blob private read failed (HTTP '+status+'). Check the worker storage connection.':'Private storage unavailable. Check the worker storage connection.'}
+ }
  return {error_code:'RENDER_ERROR',retryable:true,error:'Video processing failed. Retry the job or shorten the sequence.'}
 }
 module.exports={digest,jobId,validateId,snapshot,progress,problem}

@@ -1,6 +1,6 @@
 const test=require('node:test')
 const assert=require('node:assert/strict')
-const {snapshot,progress,jobId}=require('../reel/jobs.cjs')
+const {snapshot,progress,jobId,problem}=require('../reel/jobs.cjs')
 const fs=require('node:fs')
 
 test('old records, timeouts and actual frame progress',()=>{
@@ -97,4 +97,12 @@ test('worker claims only once, separates reads and retries, resumes speech after
  await call({...cancel,job_id:active.job_id,created:active.created,confirm:true})
  await Promise.all(tasks)
  assert.equal((await call({job_id:active.job_id})).status,'cancelled')
+})
+
+test('storage failures report provider status without private URLs',()=>{
+ const e=new Error('Vercel Blob: Failed to fetch blob: 403 https://private.example/?token=secret')
+ const value=problem(e)
+ assert.equal(value.error_code,'STORAGE_ERROR')
+ assert.match(value.error,/Vercel Blob private read failed \(HTTP 403\)/)
+ assert.doesNotMatch(value.error,/token|secret|https/)
 })
