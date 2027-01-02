@@ -207,3 +207,8 @@ The completed job's audio.mix includes mood, levels, scheduled impacts, custom r
 footsteps and a speech-to-score energy estimate in dB during active speech.
 These are diagnostics, not perceptual quality scores. No new service or dependency is required.
 Generated downloads still expire 45 minutes after completion.
+
+
+## Fresh assistant assets (per-request isolation)
+
+Production renders require a new `asset_kit` with `policy: "wait"`. The assistant must supply character front PNGs, a 9:16 background PNG for each scene location, voice PCM for every dialogue line, music and timed sound effects requested by `plan_pixel_story`. The planner may run without assets to return missing requests; the render rejects missing assets rather than silently substituting cached or generic media. The system cannot attest that the assistant actually generated the supplied bytes; the assistant/client is responsible for gathering them freshly. Explicit retry of the same job can use its isolated queued input, never another job's assets. Shared speech and frame caches are disabled; outputs retain the existing 45-minute expiry. Old legacy cache objects remain subject to managed storage cleanup. The test-only `REEL_ALLOW_BASIC_VOICE=1` flag bypasses the fresh-kit requirement for offline fixture testing and must never be enabled in production.

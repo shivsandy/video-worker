@@ -1,3 +1,4 @@
+process.env.REEL_ALLOW_BASIC_VOICE='1' // Legacy fallback fixtures run only in isolated tests.
 const test=require('node:test'),assert=require('node:assert/strict')
 const {PNG}=require('pngjs')
 const {inspect}=require('../reel/story.cjs')
