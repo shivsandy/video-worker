@@ -1,5 +1,5 @@
 const {mutationTag}=require('./version.cjs')
-const {list,del,get}=require('@vercel/blob')
+const {list,del,get}=require('./private-read.cjs')
 const {snapshot,validateId,digest}=require('./jobs.cjs')
 const {InputError}=require('./plan.cjs')
 const jobPath=id=>'jobs/'+id+'.json'

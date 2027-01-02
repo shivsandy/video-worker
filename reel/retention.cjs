@@ -1,7 +1,7 @@
 const {mutationTag}=require('./version.cjs')
 const lifetime=45*60*1000
 const {inventory,cachePattern,ownedPattern}=require('./inventory.cjs')
-async function sweep(store,before,blob=require('@vercel/blob')){
+async function sweep(store,before,blob=require('./private-read.cjs')){
  const rows=[]
  for await(const item of inventory(store,blob.list)){
   if(item.etag&&(ownedPattern.test(item.pathname)||cachePattern.test(item.pathname))&&

@@ -1,7 +1,7 @@
 const {mutationTag}=require('./version.cjs')
 // Private Blob leases bound concurrent render work across function instances.
 // A lease outlives Vercel's 300s function limit; CAS prevents stale owners deleting successors.
-const {put,get,del}=require('@vercel/blob')
+const {put,get,del}=require('./private-read.cjs')
 const {randomUUID}=require('node:crypto')
 const slots=2,leaseMs=330000
 class BusyError extends Error{}

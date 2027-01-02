@@ -1,7 +1,7 @@
 const {mutationTag}=require('../reel/version.cjs')
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os')
 const {digest,jobId,validateId,snapshot,progress,problem}=require('../reel/jobs.cjs')
-const {put,get,del,issueSignedToken,presignUrl}=require('@vercel/blob')
+const {put,get,del,issueSignedToken,presignUrl}=require('../reel/private-read.cjs')
 const {waitUntil}=require('@vercel/functions')
 const {render}=require('../reel/encode.cjs')
 const {plan,places,InputError}=require('../reel/plan.cjs')
