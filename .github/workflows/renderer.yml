@@ -16,6 +16,18 @@ jobs:
           node-version: '22'
       - run: npm ci
       - run: node --test test/quality-gates.test.cjs test/fresh-assets.test.cjs
+  qa-render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node tools/qa-matrix.cjs
+        env:
+          REEL_ALLOW_BASIC_VOICE: '1'
   queue-contract:
     runs-on: ubuntu-24.04
     timeout-minutes: 4
@@ -48,8 +60,3 @@ jobs:
           wait "$pid"
         env:
           REEL_ALLOW_BASIC_VOICE: '1'
-      - run: node tools/qa-matrix.cjs
-        env:
-          REEL_ALLOW_BASIC_VOICE: '1'
-
-
