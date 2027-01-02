@@ -13,16 +13,18 @@ test('hosted queue finishes a real MP4 through background dispatch, without poll
   get:async k=>rows.has(k)?{stream:rows.get(k).data,blob:{etag:JSON.stringify(rows.get(k).etag)}}:null,
   del:async(k,o)=>{if(o?.ifMatch&&o.ifMatch!==rows.get(k)?.etag)throw Error('changed');rows.delete(k)}
  }
- // Isolate queue and FFmpeg mux validation from expensive procedural rendering.
- // The separate QA matrix exercises the real renderer and speech pipeline.
- const fs=require('node:fs'),frame=Buffer.alloc(360*640*3,35)
- const mocks={'./scene.cjs':{scene:()=>()=>frame},'./mix.cjs':async(story,dir)=>{
-  fs.writeFileSync(dir+'/mix.raw',Buffer.alloc(story.duration*48000*2*4))
+ // The queue test validates a real MP4 using a fast FFmpeg source;
+ // tools/qa-matrix.cjs separately exercises actual scene and audio rendering.
+ const fs=require('node:fs'),{execFileSync}=require('node:child_process')
+ const mocks={'../reel/encode.cjs':{render:async(story,dir,report)=>{
+  const ff=require('@ffmpeg-installer/ffmpeg').path
+  execFileSync(ff,['-v','error','-f','lavfi','-i','color=c=black:s=360x640:r=12','-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t','15','-c:v','libx264','-preset','ultrafast','-pix_fmt','yuv420p','-c:a','aac','-b:a','96k','-shortest',dir+'/reel.mp4'],{timeout:30000})
   fs.writeFileSync(dir+'/captions.srt','')
-  fs.writeFileSync(dir+'/captions.ass','')
   story.captionCount=0
+  story.verification={frames:180,audio_samples:720000,captions:0}
   story.audioReport={channels:2,sample_rate:48000,lines:0,warnings:[]}
- },'@vercel/functions':{waitUntil:task=>tasks.push(task)},'@vercel/blob':blob,
+  await report(180)
+ }}},'@vercel/functions':{waitUntil:task=>tasks.push(task)},'@vercel/blob':blob,
   '@vercel/queue':{send:async(topic,body)=>messages.push({topic,body}),QueueClient:class{handleNodeCallback(fn){return fn}}}}
  const original=Module._load,env=process.env
  process.env={...env,VERCEL:'1',WORKER_SECRET:'fixture',REELS_STORE_ID:'fixture'}
