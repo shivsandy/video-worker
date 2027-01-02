@@ -21,7 +21,10 @@ test('frame reuse matches independent frames and quality has correct timing',()=
  assert.equal(snapshot({status:'done',expires_at:100},100).status,'expired')
  assert.equal(snapshot({status:'done'},100).status,'done')
 })
-test('two simultaneous voices, repeated dialogue shared, failed lines never use basic speech by default',async()=>{
+test('two simultaneous voices, repeated dialogue shared, failed lines never use basic speech by default',async t=>{
+ const prior=process.env.REEL_ALLOW_BASIC_VOICE
+ process.env.REEL_ALLOW_BASIC_VOICE=''
+ t.after(()=>{if(prior===undefined)delete process.env.REEL_ALLOW_BASIC_VOICE;else process.env.REEL_ALLOW_BASIC_VOICE=prior})
  const sample=execFileSync(require('@ffmpeg-installer/ffmpeg').path,['-loglevel','error','-f','lavfi','-i','sine=frequency=400:duration=0.3','-f','mp3','pipe:1'])
  let current=0,max=0,requests=0
  class Voice{
